@@ -27,6 +27,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
+    private int startingLives = 2;
     private NamespacedKey dashMaceKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
@@ -37,6 +38,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         saveDefaultConfig();
         lifeDisplayEnabled = getConfig().getBoolean("life-display-enabled", true);
         livesSystemEnabled = getConfig().getBoolean("lives-system-enabled", true);
+        startingLives = Math.max(1, Math.min(2, getConfig().getInt("starting-lives", 2)));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
@@ -66,7 +68,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         try { livesData.save(livesFile); } catch (IOException ex) { getLogger().severe("Could not save lives: " + ex.getMessage()); }
     }
 
-    private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> 2); }
+    private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> startingLives); }
 
     private void setLives(Player target, int amount) {
         int value = Math.max(0, Math.min(2, amount));
