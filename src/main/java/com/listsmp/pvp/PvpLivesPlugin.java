@@ -12,6 +12,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scoreboard.*;
 import org.bukkit.util.Vector;
 
 import java.io.File;
@@ -25,6 +26,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private NamespacedKey dashMaceKey;
+    private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
     private org.bukkit.configuration.file.YamlConfiguration livesData;
 
@@ -40,10 +42,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("pvpitems")).setExecutor(this);
+        Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
+        refreshLifeHearts();
         new BukkitRunnable() {
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (lifeDisplayEnabled) showLives(p);
+                    if (lifeDisplayEnabled) updateLifeHearts(p);
                 }
             }
         }.runTaskTimer(this, 1L, 20L);
@@ -67,37 +71,55 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         lifeDisplayEnabled = !lifeDisplayEnabled;
         getConfig().set("life-display-enabled", lifeDisplayEnabled);
         saveConfig();
-        if (lifeDisplayEnabled) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                showLives(online);
-                online.sendMessage(ChatColor.GREEN + "The global life-heart display has been enabled.");
-            }
-        } else {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                online.sendActionBar(" ");
-                online.sendMessage(ChatColor.YELLOW + "The global life-heart display has been disabled.");
-            }
-        }
+        refreshLifeHearts();
+        Bukkit.broadcastMessage(ChatColor.GOLD + "Global nametag hearts turned "
+                + (lifeDisplayEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF")
+                + ChatColor.GOLD + " by " + p.getName() + ".");
     }
 
     private void showLives(Player p) {
-        int remaining = lives(p);
-        String hearts = (remaining >= 1 ? ChatColor.RED + "❤" : ChatColor.DARK_GRAY + "❤")
-                + " " + (remaining >= 2 ? ChatColor.RED + "❤" : ChatColor.DARK_GRAY + "❤");
-        p.sendActionBar(ChatColor.WHITE + "Lives " + hearts);
+        updateLifeHearts(p);
+    }
+
+    private Objective lifeObjective() {
+        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        Objective objective = board.getObjective("pvplives");
+        if (objective == null) {
+            objective = board.registerNewObjective("pvplives", "dummy",
+                    ChatColor.RED + "❤", RenderType.HEARTS);
+        }
+        return objective;
+    }
+
+    private void updateLifeHearts(Player p) {
+        if (!lifeDisplayEnabled) return;
+        Objective objective = lifeObjective();
+        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)));
+    }
+
+    private void refreshLifeHearts() {
+        Objective objective = lifeObjective();
+        if (!lifeDisplayEnabled) {
+            objective.setDisplaySlot(null);
+            return;
+        }
+        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        for (Player online : Bukkit.getOnlinePlayers()) updateLifeHearts(online);
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         lives(p);
         if (lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
-        if (lifeDisplayEnabled) showLives(p);
+        if (lifeDisplayEnabled) updateLifeHearts(p);
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player p = e.getEntity();
         lives.put(p.getUniqueId(), Math.max(0, lives(p) - 1));
         saveLives();
+        Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
         if (lives(p) == 0) p.sendMessage(ChatColor.RED + "You have been eliminated.");
         else p.sendMessage(ChatColor.GOLD + "You lost a life.");
     }
@@ -106,8 +128,80 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Player p = e.getPlayer();
         if (lives(p) <= 0) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
         else Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (lifeDisplayEnabled) showLives(p);
+            if (lifeDisplayEnabled) updateLifeHearts(p);
         }, 2L);
+    }
+
+    private ItemStack menuItem(Material material, String name, String ability, String controls) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.GOLD + name);
+        meta.setLore(List.of(ChatColor.GRAY + ability, ChatColor.YELLOW + controls,
+                ChatColor.GREEN + "Click to claim this weapon"));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack createDashMace() {
+        ItemStack mace = new ItemStack(Material.MACE);
+        ItemMeta meta = mace.getItemMeta();
+        meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.DENSITY, 5, true);
+        meta.addEnchant(Enchantment.WIND_BURST, 2, true);
+        meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
+        meta.setDisplayName(ChatColor.GOLD + "Sky Dash Mace");
+        meta.setLore(List.of(ChatColor.GRAY + "Sky Dash", ChatColor.YELLOW + "Right-click to dash",
+                ChatColor.GREEN + "Click in menu to claim"));
+        mace.setItemMeta(meta);
+        return mace;
+    }
+
+    private void openWeaponMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
+        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "Blade Sword", "Blade Barrage: three slash waves",
+                "Shift + right-click"));
+        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "Frost Axe", "Frost Lock: freezes a player on hit",
+                "Hit a player"));
+        menu.setItem(12, createDashMace());
+        menu.setItem(13, menuItem(Material.TRIDENT, "Tidal Trident", "Tidal Crash: water knockback wave",
+                "Shift + right-click"));
+        menu.setItem(14, menuItem(Material.BOW, "Explosive Bow", "Explosive Shot: next arrow bursts on impact",
+                "Right-click, then shoot"));
+        menu.setItem(15, menuItem(Material.CROSSBOW, "Rapid Crossbow", "Rapid Reload: temporary Quick Charge III",
+                "Right-click"));
+        menu.setItem(16, menuItem(Material.SHIELD, "Last Stand Shield", "Last Stand: temporary invulnerability",
+                "Shift + right-click"));
+        player.openInventory(menu);
+    }
+
+    @EventHandler public void onWeaponMenuClick(InventoryClickEvent e) {
+        if (!WEAPON_MENU_TITLE.equals(e.getView().getTitle())) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        ItemStack clicked = e.getCurrentItem();
+        if (clicked == null || clicked.getType() == Material.AIR) return;
+        ItemStack reward;
+        switch (clicked.getType()) {
+            case DIAMOND_SWORD -> reward = new ItemStack(Material.DIAMOND_SWORD);
+            case DIAMOND_AXE -> reward = new ItemStack(Material.DIAMOND_AXE);
+            case MACE -> reward = createDashMace();
+            case TRIDENT -> reward = new ItemStack(Material.TRIDENT);
+            case BOW -> reward = new ItemStack(Material.BOW);
+            case CROSSBOW -> reward = new ItemStack(Material.CROSSBOW);
+            case SHIELD -> reward = new ItemStack(Material.SHIELD);
+            default -> { return; }
+        }
+        ItemMeta rewardMeta = reward.getItemMeta();
+        if (clicked.getType() != Material.MACE) {
+            ItemMeta menuMeta = clicked.getItemMeta();
+            if (menuMeta != null && menuMeta.hasDisplayName()) rewardMeta.setDisplayName(menuMeta.getDisplayName());
+            if (menuMeta != null && menuMeta.hasLore()) rewardMeta.setLore(menuMeta.getLore());
+            reward.setItemMeta(rewardMeta);
+        }
+        Map<Integer, ItemStack> leftover = player.getInventory().addItem(reward);
+        for (ItemStack item : leftover.values()) player.getWorld().dropItemNaturally(player.getLocation(), item);
+        player.sendMessage(ChatColor.GREEN + "Claimed " + clicked.getItemMeta().getDisplayName() + ChatColor.GREEN + "!");
+        player.closeInventory();
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
@@ -312,15 +406,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
+        if (command.getName().equalsIgnoreCase("listsmp")) {
+            if (args.length == 1 && args[0].equalsIgnoreCase("items")) openWeaponMenu(p);
+            else p.sendMessage(ChatColor.YELLOW + "Usage: /listSMP items");
+            return true;
+        }
         if (!p.hasPermission("pvplives.admin")) { p.sendMessage(ChatColor.RED + "No permission."); return true; }
         if (args.length == 1 && args[0].equalsIgnoreCase("mace")) {
-            ItemStack mace = new ItemStack(Material.MACE);
-            ItemMeta meta = mace.getItemMeta();
-            meta.setUnbreakable(true);
-            meta.addEnchant(Enchantment.DENSITY, 5, true);
-            meta.addEnchant(Enchantment.WIND_BURST, 2, true);
-            meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
-            mace.setItemMeta(meta);
+            ItemStack mace = createDashMace();
             p.getInventory().addItem(mace);
             p.sendMessage(ChatColor.GREEN + "Dash mace given.");
             return true;
