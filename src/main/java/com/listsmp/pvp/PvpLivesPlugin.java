@@ -133,12 +133,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }, 2L);
     }
 
-    private ItemStack menuItem(Material material, String name, String ability, String controls) {
+    private ItemStack menuItem(Material material, String name, String ability, String details) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(ChatColor.GOLD + name);
-        meta.setLore(List.of(ChatColor.GRAY + ability, ChatColor.YELLOW + controls,
-                ChatColor.GREEN + "Click to claim this weapon"));
+        meta.setLore(List.of(ChatColor.GRAY + ability, ChatColor.YELLOW + details));
         item.setItemMeta(meta);
         return item;
     }
@@ -151,27 +150,28 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.WIND_BURST, 2, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.GOLD + "Sky Dash Mace");
-        meta.setLore(List.of(ChatColor.GRAY + "Sky Dash", ChatColor.YELLOW + "Right-click to dash",
-                ChatColor.GREEN + "Click in menu to claim"));
+        meta.setLore(List.of(ChatColor.GRAY + "Ability: Sky Dash",
+                ChatColor.YELLOW + "Enchantments: Density V, Wind Burst II",
+                ChatColor.YELLOW + "Item: Unbreakable"));
         mace.setItemMeta(meta);
         return mace;
     }
 
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
-        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "Blade Sword", "Blade Barrage: three slash waves",
-                "Shift + right-click"));
-        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "Frost Axe", "Frost Lock: freezes a player on hit",
-                "Hit a player"));
+        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "Blade Sword",
+                "Ability: Blade Barrage", "Effect: three slash waves | Cooldown: 12s"));
+        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "Frost Axe",
+                "Ability: Frost Lock", "Effect: freezes target for 3s | Cooldown: 24s"));
         menu.setItem(12, createDashMace());
-        menu.setItem(13, menuItem(Material.TRIDENT, "Tidal Trident", "Tidal Crash: water knockback wave",
-                "Shift + right-click"));
-        menu.setItem(14, menuItem(Material.BOW, "Explosive Bow", "Explosive Shot: next arrow bursts on impact",
-                "Right-click, then shoot"));
-        menu.setItem(15, menuItem(Material.CROSSBOW, "Rapid Crossbow", "Rapid Reload: temporary Quick Charge III",
-                "Right-click"));
-        menu.setItem(16, menuItem(Material.SHIELD, "Last Stand Shield", "Last Stand: temporary invulnerability",
-                "Shift + right-click"));
+        menu.setItem(13, menuItem(Material.TRIDENT, "Tidal Trident",
+                "Ability: Tidal Crash", "Effect: water wave and knockback | Cooldown: 18s"));
+        menu.setItem(14, menuItem(Material.BOW, "Explosive Bow",
+                "Ability: Explosive Shot", "Effect: explosive arrow impact | Cooldown: 25s"));
+        menu.setItem(15, menuItem(Material.CROSSBOW, "Rapid Crossbow",
+                "Ability: Rapid Reload", "Temporary enchantment: Quick Charge III | Cooldown: 20s"));
+        menu.setItem(16, menuItem(Material.SHIELD, "Last Stand Shield",
+                "Ability: Last Stand", "Effect: temporary invulnerability | Cooldown: 50s"));
         player.openInventory(menu);
     }
 
@@ -409,8 +409,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
         if (command.getName().equalsIgnoreCase("listsmp")) {
-            if (args.length == 1 && args[0].equalsIgnoreCase("items")) openWeaponMenu(p);
-            else p.sendMessage(ChatColor.YELLOW + "Usage: /listSMP items");
+            if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("items"))) {
+                openWeaponMenu(p);
+            } else {
+                p.sendMessage(ChatColor.YELLOW + "Use /listsmp to view the weapon reference.");
+            }
             return true;
         }
         if (!p.hasPermission("pvplives.admin")) { p.sendMessage(ChatColor.RED + "No permission."); return true; }
