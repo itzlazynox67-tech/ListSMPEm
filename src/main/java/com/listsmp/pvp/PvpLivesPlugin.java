@@ -679,13 +679,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         return;
                     }
                     int arrowSlot = findArrowSlot(player);
-                    if (arrowSlot < 0) {
+                    boolean infiniteAmmo = current.containsEnchantment(Enchantment.INFINITY);
+                    if (arrowSlot < 0 && !infiniteAmmo) {
                         cooldowns.remove("stormloader-charge:" + id);
                         player.sendMessage(ChatColor.RED + "STORMLOADER stopped: you're out of arrows.");
                         cancel();
                         return;
                     }
-                    if (!current.containsEnchantment(Enchantment.INFINITY)) consumeArrow(player, arrowSlot);
+                    if (!infiniteAmmo) consumeArrow(player, arrowSlot);
                     Arrow shot = player.launchProjectile(Arrow.class);
                     shot.setVelocity(player.getEyeLocation().getDirection().normalize().multiply(3.6));
                     shot.setDamage(4.0);
