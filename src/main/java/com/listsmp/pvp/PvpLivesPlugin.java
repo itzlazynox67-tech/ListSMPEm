@@ -85,6 +85,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private Objective lifeObjective() {
         Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
         Objective objective = board.getObjective("pvplives");
+        if (objective != null && objective.getRenderType() != RenderType.HEARTS) {
+            objective.unregister();
+            objective = null;
+        }
         if (objective == null) {
             objective = board.registerNewObjective("pvplives", "dummy",
                     ChatColor.RED + "❤", RenderType.HEARTS);
@@ -136,8 +140,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private ItemStack menuItem(Material material, String name, String ability, String details) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(ChatColor.GOLD + name);
-        meta.setLore(List.of(ChatColor.GRAY + ability, ChatColor.YELLOW + details));
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + name + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
+                ChatColor.AQUA + "✧ " + ChatColor.WHITE + ability,
+                ChatColor.GRAY + details,
+                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         item.setItemMeta(meta);
         return item;
     }
@@ -149,29 +156,31 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.DENSITY, 5, true);
         meta.addEnchant(Enchantment.WIND_BURST, 2, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
-        meta.setDisplayName(ChatColor.GOLD + "Sky Dash Mace");
-        meta.setLore(List.of(ChatColor.GRAY + "Ability: Sky Dash",
-                ChatColor.YELLOW + "Enchantments: Density V, Wind Burst II",
-                ChatColor.YELLOW + "Item: Unbreakable"));
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "Sky Dash Mace" + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
+                ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
+                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst II",
+                ChatColor.GRAY + "Unbreakable",
+                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         mace.setItemMeta(meta);
         return mace;
     }
 
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
-        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "Blade Sword",
-                "Ability: Blade Barrage", "Effect: three slash waves | Cooldown: 12s"));
-        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "Frost Axe",
-                "Ability: Frost Lock", "Effect: freezes target for 3s | Cooldown: 24s"));
+        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "VOIDBREAKER",
+                "BLADE BARRAGE", "3 slash waves  •  12s cooldown"));
+        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "FROSTFANG",
+                "FROST LOCK", "Freezes targets for 10 seconds  •  24s cooldown"));
         menu.setItem(12, createDashMace());
-        menu.setItem(13, menuItem(Material.TRIDENT, "Tidal Trident",
-                "Ability: Tidal Crash", "Effect: water wave and knockback | Cooldown: 18s"));
-        menu.setItem(14, menuItem(Material.BOW, "Explosive Bow",
-                "Ability: Explosive Shot", "Effect: explosive arrow impact | Cooldown: 25s"));
-        menu.setItem(15, menuItem(Material.CROSSBOW, "Rapid Crossbow",
-                "Ability: Rapid Reload", "Temporary enchantment: Quick Charge III | Cooldown: 20s"));
-        menu.setItem(16, menuItem(Material.SHIELD, "Last Stand Shield",
-                "Ability: Last Stand", "Effect: temporary invulnerability | Cooldown: 50s"));
+        menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
+                "TIDAL CRASH", "Water shockwave and knockback  •  18s cooldown"));
+        menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
+                "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
+        menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
+                "RAPID RELOAD", "Temporary Quick Charge III  •  No cooldown"));
+        menu.setItem(16, menuItem(Material.SHIELD, "AEGIS",
+                "LAST STAND", "Temporary invulnerability  •  No cooldown"));
         player.openInventory(menu);
     }
 
@@ -238,10 +247,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 if (p.isSneaking()) tidalCrash(p);
             }
             case BOW -> {
-                if (ready(p, "explosive-shot", 25)) {
-                    bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
-                    p.sendMessage(ChatColor.AQUA + "Explosive Shot ready for your next arrow.");
-                }
+                bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
+                p.sendMessage(ChatColor.GOLD + "✦ DRAGONFIRE: " + ChatColor.RED + "EXPLOSIVE SHOT ARMED");
             }
             case CROSSBOW -> rapidReload(p);
             default -> {}
@@ -249,7 +256,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private void activateShield(Player p) {
-        if (!ready(p, "shield", 50)) return;
         p.setInvulnerable(true);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
         p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 35, .55, .8, .55, .12);
@@ -290,7 +296,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void bladeBreak(Player p) {
         if (!ready(p, "blade-breaker", 12)) return;
-        p.sendMessage(ChatColor.RED + "Blade Barrage!");
+        p.sendMessage(ChatColor.LIGHT_PURPLE + "✦ VOIDBREAKER: " + ChatColor.RED + "BLADE BARRAGE!");
         for (int wave = 0; wave < 3; wave++) {
             final int index = wave;
             Bukkit.getScheduler().runTaskLater(this, () -> {
@@ -302,7 +308,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
                     Vector toward = target.getEyeLocation().toVector().subtract(origin.toVector());
                     if (toward.length() <= 8 && direction.dot(toward.normalize()) >= .90) {
-                        target.damage(3.0, p);
+                        target.damage(7.0, p);
                         target.setVelocity(target.getVelocity().add(direction.clone().multiply(.22)));
                     }
                 }
@@ -321,7 +327,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage(ChatColor.GRAY + "This mace has no dash enchantment.");
             return;
         }
-        if (!ready(p, "sky-dash", 8)) return;
         Vector direction = p.getEyeLocation().getDirection().normalize().multiply(1.85);
         p.setVelocity(direction);
         p.setFallDistance(0);
@@ -337,8 +342,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Vector direction = p.getLocation().getDirection().setY(0).normalize();
         int hit = 0;
         for (LivingEntity target : targets(p, 8.0, .55)) {
-            target.damage(3.0, p);
-            target.setVelocity(direction.multiply(1.15).setY(.28));
+            target.damage(8.0, p);
+            target.setVelocity(direction.clone().multiply(1.15).setY(.28));
             hit++;
         }
         Location start = p.getLocation().add(0, .6, 0);
@@ -353,7 +358,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private void rapidReload(Player p) {
-        if (!ready(p, "rapid-reload", 20)) return;
         ItemStack crossbow = p.getInventory().getItemInMainHand();
         ItemMeta meta = crossbow.getItemMeta();
         int previousLevel = meta.getEnchantLevel(Enchantment.QUICK_CHARGE);
@@ -378,7 +382,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Material held = attacker.getInventory().getItemInMainHand().getType();
         if (!held.name().endsWith("_AXE")) return;
         if (!ready(attacker, "frost-lock", 24)) return;
-        target.setFreezeTicks(60);
+        e.setDamage(e.getDamage() + 4.0);
+        target.setFreezeTicks(200);
         target.setVelocity(new Vector(0, 0, 0));
         target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 32, .45, .7, .45, .03);
         target.getWorld().spawnParticle(Particle.CLOUD, target.getLocation().add(0, .8, 0), 12, .35, .45, .35, .02);
@@ -398,7 +403,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, .7f, 1.35f);
         for (Entity entity : at.getWorld().getNearbyEntities(at, 3, 3, 3)) {
             if (entity instanceof LivingEntity target && target != shooter) {
-                target.damage(4.0, shooter);
+                target.damage(8.0, shooter);
                 Vector push = target.getLocation().toVector().subtract(at.toVector()).normalize().multiply(.55).setY(.2);
                 target.setVelocity(target.getVelocity().add(push));
             }
@@ -411,8 +416,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (command.getName().equalsIgnoreCase("listsmp")) {
             if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("items"))) {
                 openWeaponMenu(p);
+            } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
+                    && args[1].equalsIgnoreCase("cooldown")) {
+                cooldowns.clear();
+                Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
             } else {
-                p.sendMessage(ChatColor.YELLOW + "Use /listsmp to view the weapon reference.");
+                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items] | /listsmp reset cooldown");
             }
             return true;
         }
