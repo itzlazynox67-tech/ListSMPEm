@@ -40,7 +40,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
         for (String id : livesData.getKeys(false)) {
-            try { lives.put(UUID.fromString(id), livesData.getInt(id, 2)); }
+            try { lives.put(UUID.fromString(id), Math.max(0, Math.min(2, livesData.getInt(id, 2)))); }
             catch (IllegalArgumentException ignored) {}
         }
         getServer().getPluginManager().registerEvents(this, this);
