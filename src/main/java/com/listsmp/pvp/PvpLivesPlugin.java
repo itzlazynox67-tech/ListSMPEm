@@ -96,19 +96,23 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (item == null) return;
         Material type = item.getType();
 
-        if (type == Material.SHIELD && e.getAction().isRightClick()) {
-            e.setCancelled(true);
-            activateShield(p);
+        if (!e.getAction().isRightClick()) return;
+        if (type == Material.SHIELD) {
+            if (p.isSneaking()) {
+                e.setCancelled(true);
+                activateShield(p);
+            }
             return;
         }
-        if (!e.getAction().isRightClick()) return;
-
         if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW) e.setCancelled(true);
         switch (type) {
-            case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> bladeBreak(p);
-            case DIAMOND_AXE, NETHERITE_AXE, IRON_AXE, GOLDEN_AXE, STONE_AXE, WOODEN_AXE -> frostLock(p);
+            case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
+                if (p.isSneaking()) bladeBreak(p);
+            }
             case MACE -> skyDash(p, item);
-            case TRIDENT -> tidalCrash(p);
+            case TRIDENT -> {
+                if (p.isSneaking()) tidalCrash(p);
+            }
             case BOW -> {
                 if (ready(p, "explosive-shot", 25)) {
                     bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
@@ -160,26 +164,27 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void bladeBreak(Player p) {
         if (!ready(p, "blade-breaker", 12)) return;
-        int hit = 0;
-        for (LivingEntity target : targets(p, 4.0, .55)) {
-            target.damage(5.0, p);
-            target.setVelocity(target.getVelocity().add(p.getLocation().getDirection().multiply(.35)));
-            hit++;
+        p.sendMessage(ChatColor.RED + "Blade Barrage!");
+        for (int wave = 0; wave < 3; wave++) {
+            final int index = wave;
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (!p.isOnline()) return;
+                float yawOffset = (index - 1) * 9.0f;
+                Vector direction = p.getLocation().getDirection().rotateAroundY(Math.toRadians(yawOffset)).normalize();
+                Location origin = p.getEyeLocation();
+                for (Entity entity : p.getNearbyEntities(8, 5, 8)) {
+                    if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
+                    Vector toward = target.getEyeLocation().toVector().subtract(origin.toVector());
+                    if (toward.length() <= 8 && direction.dot(toward.normalize()) >= .90) {
+                        target.damage(3.0, p);
+                        target.setVelocity(target.getVelocity().add(direction.clone().multiply(.22)));
+                    }
+                }
+                Location slash = origin.clone().add(direction.clone().multiply(3.0));
+                p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, slash, 3, .8, .5, .8, .02);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, .8f, 0.75f + index * .2f);
+            }, wave * 3L);
         }
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, .7f);
-        p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, p.getLocation().add(0, 1, 0), 1);
-        p.sendMessage(ChatColor.RED + "Blade Breaker! " + hit + " target(s) hit.");
-    }
-
-    private void frostLock(Player p) {
-        if (!ready(p, "frost-lock", 24)) return;
-        List<LivingEntity> targets = targets(p, 5.0, .82);
-        if (targets.isEmpty()) { p.sendMessage(ChatColor.GRAY + "No target in reach."); return; }
-        LivingEntity target = targets.get(0);
-        target.setFreezeTicks(50);
-        target.setVelocity(new Vector(0, 0, 0));
-        target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 18, .4, .7, .4, .02);
-        p.sendMessage(ChatColor.AQUA + "Frost Lock!");
     }
 
     private void skyDash(Player p, ItemStack item) {
@@ -229,6 +234,18 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
             crossbow.setItemMeta(restored);
         }, 100L);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onAxeHit(EntityDamageByEntityEvent e) {
+        if (!(e.getEntity() instanceof Player target) || !(e.getDamager() instanceof Player attacker)) return;
+        Material held = attacker.getInventory().getItemInMainHand().getType();
+        if (!held.name().endsWith("_AXE")) return;
+        if (!ready(attacker, "frost-lock", 24)) return;
+        target.setFreezeTicks(60);
+        target.setVelocity(new Vector(0, 0, 0));
+        target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 22, .45, .7, .45, .02);
+        attacker.sendMessage(ChatColor.AQUA + "Frost Lock applied!");
     }
 
     @EventHandler public void onBowHit(ProjectileHitEvent e) {
