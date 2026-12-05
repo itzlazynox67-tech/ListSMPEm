@@ -127,7 +127,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void activateShield(Player p) {
         if (!ready(p, "shield", 50)) return;
         p.setInvulnerable(true);
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .55f, 1.5f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
+        p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 35, .55, .8, .55, .12);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 18, .45, .65, .45, .06);
         p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) p.setInvulnerable(false);
@@ -181,8 +183,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     }
                 }
                 Location slash = origin.clone().add(direction.clone().multiply(3.0));
-                p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, slash, 3, .8, .5, .8, .02);
-                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, .8f, 0.75f + index * .2f);
+                p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, slash, 4, .8, .5, .8, .02);
+                p.getWorld().spawnParticle(Particle.CRIT, slash, 18, .65, .4, .65, .12);
+                p.getWorld().spawnParticle(Particle.END_ROD, slash, 10, .55, .35, .55, .04);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 1.25f + index * .18f);
+                p.getWorld().playSound(slash, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .55f, 1.7f + index * .15f);
             }, wave * 3L);
         }
     }
@@ -197,7 +202,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.setVelocity(direction);
         p.setFallDistance(0);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, .8f, 1.25f);
-        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 18, .3, .25, .3, .08);
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 22, .3, .25, .3, .08);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 28, .45, .5, .45, .12);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 14, .35, .4, .35, .08);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_3, .75f, 1.4f);
     }
 
     private void tidalCrash(Player p) {
@@ -216,6 +224,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.getWorld().spawnParticle(Particle.BUBBLE, point, 5, .4, .3, .4, .02);
         }
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 1f, 1f);
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, .7f, 1.5f);
         p.sendMessage(ChatColor.AQUA + "Tidal Crash! " + hit + " target(s) hit.");
     }
 
@@ -227,6 +236,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
         crossbow.setItemMeta(meta);
         p.sendMessage(ChatColor.YELLOW + "Rapid Reload activated.");
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, .9f, 1.45f);
+        p.getWorld().spawnParticle(Particle.CRIT, p.getLocation().add(0, 1, 0), 16, .4, .5, .4, .1);
+        p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 24, .45, .6, .45, .5);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (!crossbow.hasItemMeta()) return;
             ItemMeta restored = crossbow.getItemMeta();
@@ -244,7 +256,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!ready(attacker, "frost-lock", 24)) return;
         target.setFreezeTicks(60);
         target.setVelocity(new Vector(0, 0, 0));
-        target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 22, .45, .7, .45, .02);
+        target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 32, .45, .7, .45, .03);
+        target.getWorld().spawnParticle(Particle.CLOUD, target.getLocation().add(0, .8, 0), 12, .35, .45, .35, .02);
+        target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, .7f, 1.8f);
         attacker.sendMessage(ChatColor.AQUA + "Frost Lock applied!");
     }
 
@@ -255,6 +269,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Location at = arrow.getLocation();
         at.getWorld().spawnParticle(Particle.EXPLOSION, at, 1);
         at.getWorld().spawnParticle(Particle.CRIT, at, 24, .8, .5, .8, .15);
+        at.getWorld().spawnParticle(Particle.FLAME, at, 18, .65, .4, .65, .04);
+        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 16, .7, .5, .7, .08);
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, .7f, 1.35f);
         for (Entity entity : at.getWorld().getNearbyEntities(at, 3, 3, 3)) {
             if (entity instanceof LivingEntity target && target != shooter) {
