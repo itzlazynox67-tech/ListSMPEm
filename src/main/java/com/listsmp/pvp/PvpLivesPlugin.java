@@ -638,7 +638,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (args.length == 1 && args[0].equalsIgnoreCase("randomallnpcs")) {
             if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
             int count = randomizeNpcs(Bukkit.getWorlds());
-            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs across all loaded worlds (1–5).");
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs across all loaded worlds (1–2).");
             return true;
         }
                 if (args.length == 1) {
