@@ -418,7 +418,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 openWeaponMenu(p);
             } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
                     && args[1].equalsIgnoreCase("cooldown")) {
+                if (!p.hasPermission("pvplives.admin")) {
+                    p.sendMessage(ChatColor.RED + "You need pvplives.admin to reset everyone's cooldowns.");
+                    return true;
+                }
                 cooldowns.clear();
+                bowCharged.clear();
                 Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
             } else {
                 p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items] | /listsmp reset cooldown");
