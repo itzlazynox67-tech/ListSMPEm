@@ -5,11 +5,11 @@ api-version: '1.21'
 description: Two-life PvP SMP system with weapon abilities.
 commands:
   pvpitems:
-    description: Give the special mace or reset a player's lives.
+    description: Give the custom mace or reset a player's lives.
     usage: /pvpitems mace | /pvpitems reset <player>
     permission: pvplives.admin
   listsmp:
-    description: Open the ListSMP weapon ability menu.
+    description: Open the ListSMP custom item menu.
     usage: /listsmp [items] | /listsmp reset cooldown
   lives:
     description: View and manage player lives.
