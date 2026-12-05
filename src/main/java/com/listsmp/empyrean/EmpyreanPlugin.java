@@ -24,14 +24,18 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
     private NamespacedKey bookKey, elementKey, tierKey, livesKey, joinedKey, questKillsKey;
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
     private final Random random = new Random();
-    private static final List<String> ELEMENTS = List.of("FIRE", "WATER", "EARTH", "AIR", "DEMONIC", "DIVINE");
+    private static final List<String> ELEMENTS = List.of("FIRE", "WATER", "EARTH", "WIND", "LIGHTNING", "SHADOW", "LIGHT", "ICE", "NATURE", "BLOOD");
     private static final Map<String, String[][]> ABILITY_NAMES = Map.of(
-        "FIRE", new String[][]{{"Spark Shot","Ember Jump","Flash Flame"},{"Fireball","Flame Dash","Heatwave"},{"Fire Wave","Burning Chains","Flame Shield"},{"Phoenix Dive","Fire Tornado","Rebirth"},{"Dragon Breath","Meteor Shower","Dragon Wings"},{"Solar Judgment","World Inferno","Sun Form"}},
-        "WATER", new String[][]{{"Water Splash","Bubble Jump","Water Veil"},{"Water Shot","Current","Bubble Shield"},{"Tidal Wave","Aqua Prison","Healing Rain"},{"Kraken Arms","Whirlpool","Deep Sea Protection"},{"Tsunami","Leviathan Call","Ocean's Blessing"},{"Ocean's Wrath","Divine Flood","Ocean Form"}},
-        "EARTH", new String[][]{{"Pebble Shot","Mini Wall","Ground Slam"},{"Stone Fist","Earth Wall","Rock Armor"},{"Root Trap","Rockfall","Nature's Touch"},{"Crystal Spikes","Crystal Armor","Crystal Burst"},{"Earthquake","Mountain Prison","Titan's Leap"},{"Worldbreaker","Titan's Grasp","Titan Form"}},
-        "AIR", new String[][]{{"Wind Push","Small Leap","Air Shield"},{"Gust Blast","Wind Dash","Air Bubble"},{"Wind Blade","Cyclone","Sky Jump"},{"Thunder Strike","Sky Launch","Wind Prison"},{"Hurricane","Lightning Rain","Storm Flight"},{"Divine Storm","Heaven's Wrath","Wind God Form"}},
-        "DEMONIC", new String[][]{{"Dark Bolt","Fear Pulse","Shadow Veil"},{"Soul Drain","Shadow Step","Curse Mark"},{"Hellfire","Shadow Chains","Soul Explosion"},{"Demon Claws","Abyss Burst","Demon Form"},{"Hell's Gate","Soul Reaper","Demon Wings"},{"Apocalypse","Underworld Prison","True Demon Form"}},
-        "DIVINE", new String[][]{{"Light Spark","Small Heal","Flash of Light"},{"Holy Shield","Light Dash","Healing Touch"},{"Divine Beam","Healing Circle","Holy Burst"},{"Angel Wings","Holy Explosion","Divine Protection"},{"Judgment","Resurrection Blessing","Seraph Form"},{"Heaven's Wrath","Divine Sanctuary","God Form"}}
+        "FIRE", new String[][]{{"Fireball","Flame Punch","Fire Wave"},{"Flame Dash","Burning Chains","Firestorm"},{"Inferno Blast","Phoenix Dive","Magma Burst"},{"Dragon Breath","Solar Explosion","Flame Prison"},{"Phoenix Rebirth","Hellfire Rain","World Burner"},{"Divine Inferno","Sun Collapse","Eternal Phoenix"}},
+        "WATER", new String[][]{{"Water Bolt","Bubble Blast","Water Push"},{"Tidal Wave","Aqua Shield","Water Spear"},{"Whirlpool","Aqua Prison","Healing Rain"},{"Tsunami","Ocean's Wrath","Tidal Prison"},{"Abyssal Dragon","Ocean Collapse","Sea King's Wrath"},{"Divine Tsunami","Primordial Ocean","World Flood"}},
+        "EARTH", new String[][]{{"Rock Throw","Ground Slam","Stone Skin"},{"Earth Spike","Boulder Toss","Stone Wall"},{"Earthquake","Rock Prison","Mountain Fist"},{"Seismic Rupture","Titan's Grasp","Earth Dragon"},{"Continental Breaker","Worldquake","Mountain Collapse"},{"Divine Cataclysm","Planetary Rupture","Genesis of Stone"}},
+        "WIND", new String[][]{{"Wind Gust","Air Push","Wind Blade"},{"Air Dash","Updraft","Wind Cutter"},{"Tornado","Cyclone Strike","Wind Prison"},{"Sky Breaker","Tempest","Hurricane"},{"Storm Walk","Heaven's Fury","Sky Domain"},{"Divine Cyclone","Celestial Wind","World Tornado"}},
+        "LIGHTNING", new String[][]{{"Lightning Bolt","Electric Pulse","Static Shock"},{"Thunder Dash","Lightning Strike","Electric Cage"},{"Chain Lightning","Thunderstorm","Volt Explosion"},{"Storm Breaker","Thunder God's Wrath","Lightning Prison"},{"Infinite Thunder","Storm Collapse","Heaven's Judgment"},{"Divine Thunder","Absolute Lightning","World Storm"}},
+        "SHADOW", new String[][]{{"Shadow Bolt","Dark Veil","Night Step"},{"Shadow Dash","Phantom Mark","Soul Drain"},{"Phantom Clone","Void Snare","Dark Burst"},{"Shadow Prison","Abyss Walk","Eclipse Strike"},{"Void Collapse","Reaper's Grasp","Eternal Night"},{"Divine Eclipse","World of Shadows","Void Sovereign"}},
+        "LIGHT", new String[][]{{"Radiant Bolt","Flash Step","Minor Blessing"},{"Light Beam","Holy Shield","Healing Touch"},{"Radiant Burst","Holy Nova","Guardian Light"},{"Solar Lance","Divine Protection","Celestial Wave"},{"Judgment Ray","Seraph's Grace","Heavenly Wrath"},{"Divine Radiance","Daybreak","Celestial Judgment"}},
+        "ICE", new String[][]{{"Frost Bolt","Snow Burst","Chill Step"},{"Ice Shard","Frost Wall","Frozen Touch"},{"Ice Cage","Glacier Slam","Blizzard"},{"Frost Nova","Crystal Prison","Glacial Spear"},{"Absolute Zero","Winter's Wrath","Frozen Kingdom"},{"Divine Winter","Eternal Glacier","World Freeze"}},
+        "NATURE", new String[][]{{"Thorn Shot","Vine Snare","Leaf Guard"},{"Root Burst","Nature's Touch","Bramble Wall"},{"Forest's Wrath","Wild Growth","Entangling Roots"},{"Ancient Guardian","World Tree","Verdant Storm"},{"Primordial Forest","Nature's Dominion","Overgrowth"},{"Divine Bloom","Genesis Garden","World Tree's Blessing"}},
+        "BLOOD", new String[][]{{"Blood Bolt","Crimson Slash","Blood Mend"},{"Blood Drain","Sanguine Dash","Crimson Mark"},{"Blood Nova","Hemorrhage","Blood Pact"},{"Crimson Storm","Blood Prison","Reaper's Cut"},{"Blood Domain","Heartseeker","Scarlet Apocalypse"},{"Divine Bloodline","World's Pulse","Eternal Crimson"}}
     );
 
     @Override public void onEnable() {
@@ -45,6 +49,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("empyrean")).setExecutor(this);
         Objects.requireNonNull(getCommand("lives")).setExecutor(this);
+        Objects.requireNonNull(getCommand("roll")).setExecutor(this);
         Bukkit.getScheduler().runTaskTimer(this, this::applyPassives, 20L, 20L);
         getLogger().info("Empyrean enabled.");
     }
@@ -86,10 +91,10 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
 
     private int rollTier() {
         double roll = random.nextDouble() * 100.0, edge = 0;
-        String[] keys = {"none", "tier-1", "tier-2", "tier-3", "tier-4", "tier-5"};
+        String[] keys = {"common", "rare", "epic", "legendary", "mythic", "divine"};
         for (String key : keys) {
-            edge += getConfig().getDouble("join-chances." + key, 0);
-            if (roll < edge) return key.equals("none") ? 0 : Integer.parseInt(key.substring(5));
+            edge += getConfig().getDouble("tier-chances." + key, 0);
+            if (roll < edge) return switch (key) { case "common" -> 1; case "rare" -> 2; case "epic" -> 3; case "legendary" -> 4; case "mythic" -> 5; default -> 6; };
         }
         return 0;
     }
@@ -122,11 +127,13 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             e.setCancelled(true);
             ItemMeta meta = held.getItemMeta();
             int bookTier = meta.getPersistentDataContainer().getOrDefault(tierKey, PersistentDataType.INTEGER, 0);
-            if (bookTier >= 6) { message(p, "Tier 6 is quest-only and cannot upgrade players."); return; }
+            
             if (bookTier <= tier(p)) { message(p, "That book cannot upgrade your current tier."); return; }
             p.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, bookTier);
+            String bookElement = meta.getPersistentDataContainer().getOrDefault(elementKey, PersistentDataType.STRING, element(p));
+            p.getPersistentDataContainer().set(elementKey, PersistentDataType.STRING, bookElement);
             held.setAmount(held.getAmount() - 1);
-            message(p, "Your " + title(element(p)) + " progression is now Tier " + bookTier + ".");
+            message(p, "Your Empyrean is now " + title(element(p)) + " Tier " + bookTier + ".");
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
             updateScoreboard(p);
             return;
@@ -348,8 +355,13 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             case "FIRE" -> Material.BLAZE_POWDER;
             case "WATER" -> Material.PRISMARINE_SHARD;
             case "EARTH" -> Material.AMETHYST_SHARD;
-            case "AIR" -> Material.PHANTOM_MEMBRANE;
-            case "DEMONIC" -> Material.GHAST_TEAR;
+            case "WIND" -> Material.PHANTOM_MEMBRANE;
+            case "LIGHTNING" -> Material.COPPER_INGOT;
+            case "SHADOW" -> Material.ENDER_PEARL;
+            case "LIGHT" -> Material.GLOWSTONE_DUST;
+            case "ICE" -> Material.PACKED_ICE;
+            case "NATURE" -> Material.MOSS_BLOCK;
+            case "BLOOD" -> Material.REDSTONE;
             default -> Material.GLOWSTONE_DUST;
         };
     }
