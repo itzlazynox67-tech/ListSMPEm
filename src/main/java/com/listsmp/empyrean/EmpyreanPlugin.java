@@ -165,101 +165,158 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
         switch (element) {
             case "FIRE" -> {
                 if (slot == 1) {
-                    SmallFireball fireball = p.launchProjectile(SmallFireball.class);
-                    fireball.setIsIncendiary(false); fireball.setYield(0); fireball.setVelocity(facing.multiply(1.45));
+                    SmallFireball projectile = p.launchProjectile(SmallFireball.class);
+                    projectile.setIsIncendiary(false); projectile.setYield(0); projectile.setVelocity(facing.multiply(1.35 + power * .15));
                 } else if (slot == 2) {
-                    p.setVelocity(facing.multiply(1.35).setY(0.35));
-                    p.getWorld().spawnParticle(Particle.FLAME, loc, 35, .7, .4, .7, .03);
-                    p.getWorld().playSound(loc, Sound.ITEM_FIRECHARGE_USE, 1, 1);
+                    p.setVelocity(facing.multiply(1.15 + power * .12).setY(.35));
+                    p.getWorld().spawnParticle(Particle.FLAME, loc, 35 + playerTier * 8, .7, .4, .7, .03);
                 } else {
-                    for (Entity entity : p.getNearbyEntities(4 * power, 3, 4 * power))
-                        if (entity instanceof LivingEntity target && entity != p) {
-                            target.damage(3 * power, p); target.setFireTicks(40);
-                        }
-                    p.getWorld().spawnParticle(Particle.FLAME, loc, 70, 2, 1, 2, .04);
+                    for (Entity entity : p.getNearbyEntities(3 + playerTier, 3, 3 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(3 * power, p); target.setFireTicks(30 + playerTier * 10); }
+                    p.getWorld().spawnParticle(Particle.FLAME, loc, 50 + playerTier * 12, 1.5 + playerTier * .2, 1, 1.5 + playerTier * .2, .04);
                 }
             }
             case "WATER" -> {
                 if (slot == 1) {
-                    for (Entity entity : p.getNearbyEntities(7, 4, 7))
-                        if (entity instanceof LivingEntity target && entity != p) {
-                            target.damage(2 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 1));
-                        }
-                    p.getWorld().spawnParticle(Particle.SPLASH, loc, 65, 2, 1, 2, .2);
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(2 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30 + playerTier * 10, Math.min(2, playerTier / 3))); }
+                    p.getWorld().spawnParticle(Particle.SPLASH, loc, 55 + playerTier * 10, 1.5, 1, 1.5, .2);
                 } else if (slot == 2) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 80, 0));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 0));
-                    p.getWorld().spawnParticle(Particle.BUBBLE, loc, 45, 1, 1, 1, .1);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60 + playerTier * 15, Math.min(1, playerTier / 4)));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 50 + playerTier * 12, Math.min(1, playerTier / 5)));
+                    p.getWorld().spawnParticle(Particle.BUBBLE, loc, 40 + playerTier * 8, 1, 1, 1, .1);
                 } else {
-                    for (Entity entity : p.getNearbyEntities(8, 5, 8))
-                        if (entity instanceof LivingEntity target && entity != p) {
-                            Vector pull = p.getLocation().toVector().subtract(target.getLocation().toVector()).normalize().multiply(.8);
-                            target.setVelocity(pull);
-                        }
-                    p.getWorld().spawnParticle(Particle.BUBBLE_COLUMN_UP, loc, 55, 2, 1, 2, .1);
+                    for (Entity entity : p.getNearbyEntities(5 + playerTier, 4, 5 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.setVelocity(loc.toVector().subtract(target.getLocation().toVector()).normalize().multiply(.5 + power * .2));
+                    p.getWorld().spawnParticle(Particle.BUBBLE_COLUMN_UP, loc, 45 + playerTier * 8, 2, 1, 2, .1);
                 }
             }
             case "EARTH" -> {
                 if (slot == 1) {
-                    for (Entity entity : p.getNearbyEntities(6, 3, 6))
-                        if (entity instanceof LivingEntity target && entity != p) target.damage(4 * power, p);
-                    p.getWorld().spawnParticle(Particle.BLOCK, loc, 55, 1.5, .4, 1.5, Material.DIRT.createBlockData());
+                    for (Entity entity : p.getNearbyEntities(3 + playerTier, 3, 3 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.damage(3.5 * power, p);
+                    p.getWorld().spawnParticle(Particle.BLOCK, loc, 45 + playerTier * 10, 1.5, .4, 1.5, Material.DIRT.createBlockData());
                 } else if (slot == 2) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 100, 1));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 0));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 70 + playerTier * 15, Math.min(2, playerTier / 3)));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 0));
                     p.getWorld().spawnParticle(Particle.BLOCK, loc, 45, 1, 1, 1, Material.STONE.createBlockData());
                 } else {
-                    p.setVelocity(new Vector(0, .9, 0));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 50, 0));
-                    p.getWorld().spawnParticle(Particle.BLOCK, loc, 60, 1, .5, 1, Material.COBBLESTONE.createBlockData());
+                    p.setVelocity(new Vector(0, .65 + playerTier * .07, 0));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 35 + playerTier * 10, 0));
+                    p.getWorld().spawnParticle(Particle.BLOCK, loc, 55 + playerTier * 8, 1, .5, 1, Material.COBBLESTONE.createBlockData());
                 }
             }
-            case "AIR" -> {
+            case "WIND" -> {
                 if (slot == 1) {
-                    for (Entity entity : p.getNearbyEntities(8, 4, 8))
-                        if (entity instanceof LivingEntity target && entity != p)
-                            target.setVelocity(target.getLocation().toVector().subtract(loc.toVector()).normalize().multiply(1.2).setY(.45));
-                    p.getWorld().spawnParticle(Particle.GUST, loc, 12, .8, .5, .8, .1);
+                    for (Entity entity : p.getNearbyEntities(5 + playerTier, 4, 5 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.setVelocity(target.getLocation().toVector().subtract(loc.toVector()).normalize().multiply(.8 + power * .15).setY(.35 + playerTier * .04));
+                    p.getWorld().spawnParticle(Particle.GUST, loc, 12 + playerTier * 3, .8, .5, .8, .1);
                 } else if (slot == 2) {
-                    p.setVelocity(facing.multiply(1.6).setY(.45));
-                    p.getWorld().spawnParticle(Particle.CLOUD, loc, 45, .6, .5, .6, .08);
+                    p.setVelocity(facing.multiply(1.1 + playerTier * .12).setY(.35 + playerTier * .04));
+                    p.getWorld().spawnParticle(Particle.CLOUD, loc, 35 + playerTier * 8, .6, .5, .6, .08);
                 } else {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 160, 0));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 160, 1));
-                    p.getWorld().spawnParticle(Particle.CLOUD, loc, 65, 1, 1, 1, .1);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 80 + playerTier * 20, 0));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60 + playerTier * 15, Math.min(2, playerTier / 3)));
+                    p.getWorld().spawnParticle(Particle.CLOUD, loc, 55 + playerTier * 8, 1, 1, 1, .1);
                 }
             }
-            case "DEMONIC" -> {
+            case "LIGHTNING" -> {
+                Location strike = loc.clone().add(facing.multiply(4 + playerTier));
                 if (slot == 1) {
-                    for (Entity entity : p.getNearbyEntities(9, 4, 9))
-                        if (entity instanceof LivingEntity target && entity != p) {
-                            target.damage(4 * power, p); p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 50, 0));
-                        }
-                    p.getWorld().spawnParticle(Particle.SOUL, loc, 55, 1.5, 1, 1.5, .03);
+                    p.getWorld().strikeLightningEffect(strike);
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.damage(3 * power, p);
+                    p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, strike, 30 + playerTier * 8, 1, 1, 1, .1);
                 } else if (slot == 2) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 50, 0));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 70, 1));
-                    p.getWorld().spawnParticle(Particle.SMOKE, loc, 40, .7, 1, .7, .04);
+                    p.setVelocity(facing.multiply(1.2 + playerTier * .1).setY(.3));
+                    p.getWorld().strikeLightningEffect(strike);
+                    p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, loc, 45 + playerTier * 8, 1, 1, 1, .1);
                 } else {
-                    for (Entity entity : p.getNearbyEntities(5, 3, 5))
-                        if (entity instanceof LivingEntity target && entity != p) target.damage(6 * power, p);
-                    p.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, loc, 75, 2, 1, 2, .04);
+                    for (Entity entity : p.getNearbyEntities(5 + playerTier, 4, 5 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(2.5 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30 + playerTier * 8, 0)); }
+                    p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, loc, 60 + playerTier * 10, 2, 1, 2, .15);
                 }
             }
-            default -> {
+            case "SHADOW" -> {
                 if (slot == 1) {
-                    for (Entity entity : p.getNearbyEntities(8, 4, 8))
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(2.5 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 40 + playerTier * 8, 0)); }
+                    p.getWorld().spawnParticle(Particle.SOUL, loc, 45 + playerTier * 8, 1.5, 1, 1.5, .03);
+                } else if (slot == 2) {
+                    Location destination = loc.clone().add(facing.multiply(2.5 + playerTier * .35));
+                    destination.setY(p.getLocation().getY());
+                    if (destination.getBlock().isPassable() && destination.clone().add(0, 1, 0).getBlock().isPassable()) p.teleport(destination);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 25 + playerTier * 8, 0));
+                    p.getWorld().spawnParticle(Particle.SMOKE, loc, 35 + playerTier * 8, .7, 1, .7, .04);
+                } else {
+                    for (Entity entity : p.getNearbyEntities(3 + playerTier, 3, 3 + playerTier))
                         if (entity instanceof LivingEntity target && entity != p) target.damage(4 * power, p);
-                    p.getWorld().spawnParticle(Particle.END_ROD, loc, 55, 1, 1, 1, .08);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 30 + playerTier * 8, 0));
+                    p.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, loc, 55 + playerTier * 10, 1.5, 1, 1.5, .04);
+                }
+            }
+            case "LIGHT" -> {
+                if (slot == 1) {
+                    for (Entity entity : p.getNearbyEntities(7 + playerTier, 3, 7 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.damage(2.5 * power, p);
+                    p.getWorld().spawnParticle(Particle.END_ROD, loc.clone().add(facing.multiply(3)), 35 + playerTier * 8, .5, .5, .5, .04);
                 } else if (slot == 2) {
-                    for (Entity entity : p.getNearbyEntities(6, 3, 6))
-                        if (entity instanceof Player target) target.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 80, 0));
-                    p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, loc, 40, 1, 1, 1, .1);
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof Player ally) ally.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 50 + playerTier * 12, Math.min(1, playerTier / 4)));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 50 + playerTier * 12, 0));
+                    p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, loc, 35 + playerTier * 8, 1, 1, 1, .1);
                 } else {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 160, 1));
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 160, 1));
-                    p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc, 65, 1, 1, 1, .1);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 80 + playerTier * 15, Math.min(1, playerTier / 4)));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 80 + playerTier * 15, Math.min(2, playerTier / 3)));
+                    p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc, 50 + playerTier * 8, 1, 1, 1, .1);
+                }
+            }
+            case "ICE" -> {
+                if (slot == 1) {
+                    for (Entity entity : p.getNearbyEntities(6 + playerTier, 3, 6 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(2 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50 + playerTier * 10, Math.min(3, playerTier / 2))); }
+                    p.getWorld().spawnParticle(Particle.SNOWFLAKE, loc, 50 + playerTier * 10, 1.5, 1, 1.5, .08);
+                } else if (slot == 2) {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60 + playerTier * 12, 0));
+                    p.getWorld().spawnParticle(Particle.BLOCK, loc, 45 + playerTier * 8, 1, 1, 1, Material.PACKED_ICE.createBlockData());
+                } else {
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(3 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60 + playerTier * 10, Math.min(3, playerTier / 2))); }
+                    p.getWorld().spawnParticle(Particle.SNOWFLAKE, loc, 70 + playerTier * 10, 2, 1, 2, .12);
+                }
+            }
+            case "NATURE" -> {
+                if (slot == 1) {
+                    for (Entity entity : p.getNearbyEntities(7 + playerTier, 3, 7 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(2.5 * power, p); target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 35 + playerTier * 8, Math.min(1, playerTier / 4))); }
+                    p.getWorld().spawnParticle(Particle.CRIMSON_SPORE, loc, 45 + playerTier * 8, 1, 1, 1, .08);
+                } else if (slot == 2) {
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof Player ally) ally.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 50 + playerTier * 12, Math.min(1, playerTier / 4)));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 50 + playerTier * 12, 0));
+                    p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, loc, 45 + playerTier * 8, 1, 1, 1, .08);
+                } else {
+                    for (Entity entity : p.getNearbyEntities(5 + playerTier, 3, 5 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 45 + playerTier * 10, Math.min(2, playerTier / 3)));
+                    p.getWorld().spawnParticle(Particle.COMPOSTER, loc, 60 + playerTier * 10, 1.5, 1, 1.5, .1);
+                }
+            }
+            case "BLOOD" -> {
+                if (slot == 1) {
+                    LivingEntity target = null;
+                    double nearest = 7 + playerTier;
+                    for (Entity entity : p.getNearbyEntities(nearest, 3, nearest))
+                        if (entity instanceof LivingEntity living && entity != p && living.getLocation().distanceSquared(loc) < nearest * nearest) { target = living; nearest = living.getLocation().distance(loc); }
+                    if (target != null) { target.damage(3 * power, p); p.setHealth(Math.min(p.getAttribute(Attribute.MAX_HEALTH).getValue(), p.getHealth() + 1 + playerTier * .35)); }
+                    p.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, loc, 35 + playerTier * 8, 1, 1, 1, .08);
+                } else if (slot == 2) {
+                    p.setVelocity(facing.multiply(1.1 + playerTier * .1).setY(.25));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 35 + playerTier * 8, 0));
+                    p.getWorld().spawnParticle(Particle.CRIMSON_SPORE, loc, 35 + playerTier * 8, .7, .7, .7, .05);
+                } else {
+                    for (Entity entity : p.getNearbyEntities(4 + playerTier, 3, 4 + playerTier))
+                        if (entity instanceof LivingEntity target && entity != p) { target.damage(3 * power, p); p.setHealth(Math.min(p.getAttribute(Attribute.MAX_HEALTH).getValue(), p.getHealth() + .25)); }
+                    p.getWorld().spawnParticle(Particle.CRIMSON_SPORE, loc, 60 + playerTier * 10, 1.5, 1, 1.5, .1);
                 }
             }
         }
