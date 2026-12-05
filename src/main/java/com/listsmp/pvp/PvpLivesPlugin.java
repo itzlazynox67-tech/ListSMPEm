@@ -494,14 +494,39 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             target.setVelocity(direction.clone().multiply(1.15).setY(.28));
             hit++;
         }
-        Location start = p.getLocation().add(0, .6, 0);
-        for (int i = 1; i <= 8; i++) {
-            Location point = start.clone().add(direction.clone().multiply(i));
-            p.getWorld().spawnParticle(Particle.SPLASH, point, 14, .55, .45, .55, .04);
-            p.getWorld().spawnParticle(Particle.BUBBLE, point, 5, .4, .3, .4, .02);
-        }
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 1f, 1f);
-        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, .7f, 1.5f);
+        // Build a short-lived rotating whirlpool in front of the player.
+        Location center = p.getLocation().clone().add(direction.clone().multiply(4.0)).add(0, .15, 0);
+        World world = p.getWorld();
+        new BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                if (tick >= 24 || !world.equals(center.getWorld())) {
+                    cancel();
+                    return;
+                }
+                double rotation = tick * 0.48;
+                for (int arm = 0; arm < 3; arm++) {
+                    double angle = rotation + arm * (Math.PI * 2.0 / 3.0);
+                    double radius = 2.15 - (tick / 24.0) * .75;
+                    double x = Math.cos(angle) * radius;
+                    double z = Math.sin(angle) * radius;
+                    double y = .15 + (tick / 24.0) * 2.6;
+                    Location spray = center.clone().add(x, y, z);
+                    world.spawnParticle(Particle.SPLASH, spray, 5, .12, .16, .12, .08);
+                    world.spawnParticle(Particle.BUBBLE, spray, 3, .08, .12, .08, .025);
+                    world.spawnParticle(Particle.CLOUD, spray, 1, .05, .08, .05, .015);
+                }
+                world.spawnParticle(Particle.BUBBLE, center.clone().add(0, .35, 0), 7, .28, .3, .28, .035);
+                world.spawnParticle(Particle.SPLASH, center.clone().add(0, .1, 0), 9, .7, .08, .7, .04);
+                if (tick % 6 == 0) {
+                    world.playSound(center, Sound.ENTITY_PLAYER_SPLASH, .8f, .75f + tick * .025f);
+                }
+                tick++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
+        world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, .9f, 1.15f);
+        world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, .8f, 1.0f);
+        world.spawnParticle(Particle.FLASH, center, 1);
         p.sendMessage(ChatColor.AQUA + "Tidal Crash! " + hit + " target(s) hit.");
     }
 
