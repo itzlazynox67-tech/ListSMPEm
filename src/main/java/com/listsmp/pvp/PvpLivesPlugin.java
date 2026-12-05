@@ -444,7 +444,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 22, .3, .25, .3, .08);
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 28, .45, .5, .45, .12);
         p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 14, .35, .4, .35, .08);
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_3, .75f, 1.4f);
+        float windPitch = 0.75f + (float) Math.random() * 0.9f;
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, windPitch);
     }
 
     private void tidalCrash(Player p) {
