@@ -26,6 +26,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
+    private final Map<String, Integer> doomcleaverCombos = new ConcurrentHashMap<>();
+    private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
+    private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
+    private final Map<UUID, Float> frozenWalkSpeeds = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private int startingLives = 2;
@@ -393,8 +397,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onInteract(PlayerInteractEvent e) {
         if (!e.getAction().isRightClick()) return;
         Player p = e.getPlayer();
-        ItemStack item = e.getHand() == EquipmentSlot.OFF_HAND
-                ? p.getInventory().getItemInOffHand() : e.getItem();
+        if (e.getHand() == EquipmentSlot.OFF_HAND) return;
+        ItemStack item = p.getInventory().getItemInMainHand();
 
         // Only ListSMP-issued weapons may trigger plugin abilities. Vanilla items
         // are left completely untouched, including their normal right-click behavior.
@@ -408,7 +412,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             return;
         }
-        if (e.getHand() == EquipmentSlot.OFF_HAND) return;
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
                 if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
@@ -426,6 +429,68 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             case CROSSBOW -> rapidReload(p);
             default -> {}
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDoomcleaverHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attacker)
+                || !(e.getEntity() instanceof Player target)) return;
+        ItemStack weapon = attacker.getInventory().getItemInMainHand();
+        if (weapon.getType() != Material.NETHERITE_AXE
+                || !isCustomWeapon(weapon) || !hasWeaponName(weapon, "DOOMCLEAVER")) return;
+
+        String comboKey = attacker.getUniqueId() + ":" + target.getUniqueId();
+        long now = System.currentTimeMillis();
+        long lastHit = doomcleaverLastHit.getOrDefault(comboKey, 0L);
+        int combo = lastHit > 0 && now - lastHit <= 8000
+                ? doomcleaverCombos.getOrDefault(comboKey, 0) + 1 : 1;
+        doomcleaverCombos.put(comboKey, combo);
+        doomcleaverLastHit.put(comboKey, now);
+
+        if (combo >= 20) {
+            doomcleaverCombos.remove(comboKey);
+            doomcleaverLastHit.remove(comboKey);
+            freezePlayer(target);
+            attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
+                    + ChatColor.AQUA + "20-HIT COMBO! " + target.getName() + " is frozen for 20 seconds.");
+            target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 20 seconds.");
+            target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.55f);
+            target.getWorld().spawnParticle(Particle.SNOWFLAKE,
+                    target.getLocation().add(0, 1, 0), 45, .45, .8, .45, .02);
+        }
+    }
+
+    private void freezePlayer(Player target) {
+        UUID id = target.getUniqueId();
+        if (frozenPlayers.containsKey(id)) return;
+        frozenPlayers.put(id, target.getLocation().clone());
+        frozenWalkSpeeds.put(id, target.getWalkSpeed());
+        target.setWalkSpeed(0.0f);
+        target.setVelocity(new Vector(0, 0, 0));
+        target.setFreezeTicks(400);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            frozenPlayers.remove(id);
+            Float oldSpeed = frozenWalkSpeeds.remove(id);
+            if (target.isOnline()) {
+                target.setWalkSpeed(oldSpeed == null ? 0.2f : oldSpeed);
+                target.setFreezeTicks(0);
+                target.setVelocity(new Vector(0, 0, 0));
+                target.sendMessage(ChatColor.GREEN + "You can move again.");
+            }
+        }, 400L);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onFrozenPlayerMove(PlayerMoveEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        Location anchor = frozenPlayers.get(id);
+        if (anchor == null || e.getTo() == null) return;
+        Location to = e.getTo();
+        if (to.getX() != e.getFrom().getX() || to.getY() != e.getFrom().getY()
+                || to.getZ() != e.getFrom().getZ()) {
+            e.setTo(new Location(anchor.getWorld(), e.getFrom().getX(), e.getFrom().getY(),
+                    e.getFrom().getZ(), to.getYaw(), to.getPitch()));
         }
     }
 
@@ -467,7 +532,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (item == null || !item.hasItemMeta()) return false;
         ItemMeta meta = item.getItemMeta();
         return meta != null && meta.hasDisplayName()
-                && ChatColor.stripColor(meta.getDisplayName()).equalsIgnoreCase(name);
+                && ChatColor.stripColor(meta.getDisplayName()).toUpperCase(Locale.ROOT)
+                        .contains(name.toUpperCase(Locale.ROOT));
     }
 
     private void bladeBreak(Player p) {
