@@ -554,6 +554,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return handleLivesCommand(p, args);
         }
         if (command.getName().equalsIgnoreCase("listsmp")) {
+            if (!p.isOp()) {
+                p.sendMessage(ChatColor.RED + "Only operators can use /listsmp commands.");
+                return true;
+            }
             if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("items"))) {
                 openWeaponMenu(p);
             } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
