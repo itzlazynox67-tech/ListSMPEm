@@ -493,6 +493,27 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("roll")) {
+            if (!(sender instanceof Player) && args.length == 0) { sender.sendMessage("Usage: /roll <player>"); return true; }
+            Player target;
+            boolean secret = args.length == 1;
+            if (args.length == 0) target = (Player) sender;
+            else {
+                if (!sender.hasPermission("empyrean.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+                target = Bukkit.getPlayerExact(args[0]);
+                if (target == null) { sender.sendMessage("Player must be online."); return true; }
+            }
+            String rolledElement = ELEMENTS.get(random.nextInt(ELEMENTS.size()));
+            int rolledTier = rollTier();
+            target.getPersistentDataContainer().set(elementKey, PersistentDataType.STRING, rolledElement);
+            target.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, rolledTier);
+            target.getInventory().addItem(createBook(rolledElement, rolledTier));
+            cooldowns.remove(target.getUniqueId());
+            updateScoreboard(target);
+            if (secret) sender.sendMessage(ChatColor.DARK_PURPLE + "Secret roll assigned to " + target.getName() + ": " + title(rolledElement) + " Tier " + rolledTier + ". No public announcement was made.");
+            else message(target, "Your roll is " + title(rolledElement) + " Tier " + rolledTier + ".");
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("lives")) {
             if (args.length == 0 && sender instanceof Player p) { message(p, "Lives: " + lives(p) + "/" + getConfig().getInt("lives.maximum", 2)); return true; }
             if (!sender.hasPermission("empyrean.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
@@ -514,27 +535,93 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             sender.sendMessage("Usage: /lives [check <player>|set <player> <amount>|revive <player>]");
             return true;
         }
-        if (sender instanceof Player p && args.length >= 1 && args[0].equalsIgnoreCase("quest")) {
+        if (args.length >= 1 && args[0].equalsIgnoreCase("quest")) {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Only players can use quests."); return true; }
             if (args.length > 1 && args[1].equalsIgnoreCase("claim")) claimQuest(p); else showQuest(p);
+            return true;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+            sender.sendMessage(ChatColor.LIGHT_PURPLE + "ListSMP / Empyrean commands:");
+            sender.sendMessage("/roll - randomly assign your element and tier");
+            sender.sendMessage("/roll <player> - admin-only secret roll");
+            sender.sendMessage("/listsmp give <player> <element> <tier>");
+            sender.sendMessage("/listsmp giveall <player> - give all 60 books");
+            sender.sendMessage("/listsmp elements | tiers | ability | stats [player] | reset <player> | reload");
+            sender.sendMessage("/listsmp quest [claim] and /lives");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("stats")) {
+            Player target = args.length >= 2 && sender.hasPermission("empyrean.admin") ? Bukkit.getPlayerExact(args[1]) : (sender instanceof Player p ? p : null);
+            if (target == null) { sender.sendMessage("Player not found, or you need admin permission to inspect another player."); return true; }
+            sender.sendMessage(ChatColor.LIGHT_PURPLE + target.getName() + ": " + title(element(target)) + " Tier " + tier(target) + ", " + lives(target) + " lives.");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("ability")) {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Only players can view their abilities."); return true; }
+            int t = tier(p);
+            if (t < 1) { message(p, "You do not have an active tier yet. Use /roll or upgrade with a book."); return true; }
+            String[][] names = ABILITY_NAMES.get(element(p));
+            String[] row = names[Math.min(5, t - 1)];
+            message(p, "Tier " + t + " abilities: " + row[0] + " | " + row[1] + " | " + row[2] + ". Passive: " + passiveName(element(p)) + " (no cooldown).");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("elements")) {
+            sender.sendMessage("Elements: " + String.join(", ", ELEMENTS.stream().map(this::title).toList()));
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("tiers")) {
+            sender.sendMessage("Tiers: Common (1), Rare (2), Epic (3), Legendary (4), Mythic (5), Divine (6).");
             return true;
         }
         if (!sender.hasPermission("empyrean.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig(); sender.sendMessage("Empyrean config reloaded."); return true;
         }
+        if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage("Player must be online."); return true; }
+            target.getPersistentDataContainer().set(elementKey, PersistentDataType.STRING, "FIRE");
+            target.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, 0);
+            cooldowns.remove(target.getUniqueId());
+            updateScoreboard(target);
+            sender.sendMessage("Reset " + target.getName() + " to Fire Tier 0.");
+            return true;
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("giveall")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage("Player must be online."); return true; }
+            for (String el : ELEMENTS) for (int t = 1; t <= 6; t++) target.getInventory().addItem(createBook(el, t));
+            sender.sendMessage("Gave " + target.getName() + " all 60 Empyrean books.");
+            return true;
+        }
         if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
             Player target = Bukkit.getPlayerExact(args[1]);
             String el = args[2].toUpperCase(Locale.ROOT);
             int t = parseInt(args[3], -1);
             if (target == null || !ELEMENTS.contains(el) || t < 1 || t > 6) {
-                sender.sendMessage("Usage: /empyrean give <online-player> <fire|water|earth|air|demonic|divine> <1-6>"); return true;
+                sender.sendMessage("Usage: /listsmp give <online-player> <fire|water|earth|wind|lightning|shadow|light|ice|nature|blood> <1-6>"); return true;
             }
             target.getInventory().addItem(createBook(el, t));
             sender.sendMessage("Gave " + target.getName() + " a " + el + " Tier " + t + " book.");
             return true;
         }
-        sender.sendMessage("Usage: /empyrean give <player> <element> <tier> | /empyrean quest [claim] | /empyrean reload");
+        sender.sendMessage("Usage: /listsmp give <player> <element> <tier> | giveall <player> | reset <player> | reload | help");
         return true;
+    }
+
+    private String passiveName(String el) {
+        return switch (el) {
+            case "FIRE" -> "Fireborn";
+            case "WATER" -> "Aquatic";
+            case "EARTH" -> "Unbreakable";
+            case "WIND" -> "Airborne";
+            case "LIGHTNING" -> "Charged";
+            case "SHADOW" -> "Nightwalker";
+            case "LIGHT" -> "Blessed";
+            case "ICE" -> "Frostborn";
+            case "NATURE" -> "Natural Growth";
+            default -> "Bloodlust";
+        };
     }
 
     private int parseInt(String value, int fallback) { try { return Integer.parseInt(value); } catch (NumberFormatException ex) { return fallback; } }
