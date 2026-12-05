@@ -363,7 +363,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
                     Vector toward = target.getEyeLocation().toVector().subtract(origin.toVector());
                     if (toward.length() <= 8 && direction.dot(toward.normalize()) >= .90) {
-                        target.damage(7.0, p);
+                        target.damage(18.0, p);
                         target.setVelocity(target.getVelocity().add(direction.clone().multiply(.22)));
                     }
                 }
@@ -397,7 +397,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Vector direction = p.getLocation().getDirection().setY(0).normalize();
         int hit = 0;
         for (LivingEntity target : targets(p, 8.0, .55)) {
-            target.damage(8.0, p);
+            target.damage(32.0, p);
             target.setVelocity(direction.clone().multiply(1.15).setY(.28));
             hit++;
         }
@@ -437,7 +437,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Material held = attacker.getInventory().getItemInMainHand().getType();
         if (!held.name().endsWith("_AXE")) return;
         if (!ready(attacker, "frost-lock", 24)) return;
-        e.setDamage(e.getDamage() + 4.0);
+        e.setDamage(e.getDamage() + 18.0);
         target.setFreezeTicks(200);
         target.setVelocity(new Vector(0, 0, 0));
         target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 32, .45, .7, .45, .03);
@@ -451,6 +451,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Long until = bowCharged.remove(shooter.getUniqueId());
         if (until == null || until < System.currentTimeMillis()) return;
         Location at = arrow.getLocation();
+        at.getWorld().createExplosion(at, 3.5f, false, true, shooter);
         at.getWorld().spawnParticle(Particle.EXPLOSION, at, 1);
         at.getWorld().spawnParticle(Particle.CRIT, at, 24, .8, .5, .8, .15);
         at.getWorld().spawnParticle(Particle.FLAME, at, 18, .65, .4, .65, .04);
@@ -458,7 +459,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, .7f, 1.35f);
         for (Entity entity : at.getWorld().getNearbyEntities(at, 3, 3, 3)) {
             if (entity instanceof LivingEntity target && target != shooter) {
-                target.damage(8.0, shooter);
+                target.damage(32.0, shooter);
                 Vector push = target.getLocation().toVector().subtract(at.toVector()).normalize().multiply(.55).setY(.2);
                 target.setVelocity(target.getVelocity().add(push));
             }
