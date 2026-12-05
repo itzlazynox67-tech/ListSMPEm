@@ -301,7 +301,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
                 if (target != null) sender.sendMessage(target.getName() + " has " + lives(target) + " lives."); else sender.sendMessage("Player must be online.");
                 return true;
             }
-            if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("revive"))) {
+            if ((args.length == 3 && args[0].equalsIgnoreCase("set")) || (args.length == 2 && args[0].equalsIgnoreCase("revive"))) {
                 Player target = Bukkit.getPlayerExact(args[1]);
                 if (target == null) { sender.sendMessage("Player must be online."); return true; }
                 int amount = args[0].equalsIgnoreCase("revive") ? getConfig().getInt("lives.starting", 2) : parseInt(args[2], -1);
@@ -311,7 +311,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
                 sender.sendMessage("Updated " + target.getName() + "'s lives to " + lives(target) + ".");
                 return true;
             }
-            sender.sendMessage("Usage: /lives [check <player>|set <player> <amount>|revive <player> <ignored>]");
+            sender.sendMessage("Usage: /lives [check <player>|set <player> <amount>|revive <player>]");
             return true;
         }
         if (!sender.hasPermission("empyrean.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
