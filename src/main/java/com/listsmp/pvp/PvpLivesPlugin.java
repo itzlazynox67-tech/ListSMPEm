@@ -239,6 +239,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void applyMaxEnchants(ItemStack item) {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return;
+        // Every weapon distributed by the custom-item menu is unbreakable.
+        meta.setUnbreakable(true);
         switch (item.getType()) {
             case DIAMOND_SWORD, NETHERITE_SWORD -> {
                 meta.addEnchant(Enchantment.SHARPNESS, 5, true);
@@ -380,29 +382,32 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.closeInventory();
     }
 
+    private boolean isCustomWeapon(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta != null && meta.getPersistentDataContainer()
+                .has(customMenuItemKey, PersistentDataType.BYTE);
+    }
+
     @EventHandler public void onInteract(PlayerInteractEvent e) {
+        if (!e.getAction().isRightClick()) return;
         Player p = e.getPlayer();
-        if (e.getHand() == EquipmentSlot.OFF_HAND) {
-            if (e.getAction().isRightClick() && p.isSneaking()
-                    && p.getInventory().getItemInOffHand().getType() == Material.SHIELD) {
-                e.setCancelled(true);
-                activateShield(p);
-            }
-            return;
-        }
-        ItemStack item = e.getItem();
-        if (item == null) return;
+        ItemStack item = e.getHand() == EquipmentSlot.OFF_HAND
+                ? p.getInventory().getItemInOffHand() : e.getItem();
+
+        // Only ListSMP-issued weapons may trigger plugin abilities. Vanilla items
+        // are left completely untouched, including their normal right-click behavior.
+        if (!isCustomWeapon(item)) return;
         Material type = item.getType();
 
-        if (!e.getAction().isRightClick()) return;
         if (type == Material.SHIELD) {
-            if (p.isSneaking()) {
+            if (p.isSneaking() && hasWeaponName(item, "BULWARK")) {
                 e.setCancelled(true);
                 activateShield(p);
             }
             return;
         }
-        if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW && type != Material.TRIDENT) e.setCancelled(true);
+        if (e.getHand() == EquipmentSlot.OFF_HAND) return;
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
                 if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
@@ -432,11 +437,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) p.setInvulnerable(false);
         }, 400L);
-    }
-
-    private boolean isWeapon(Material m) {
-        return m.name().endsWith("_SWORD") || m.name().endsWith("_AXE") ||
-                m == Material.MACE || m == Material.TRIDENT || m == Material.BOW || m == Material.CROSSBOW;
     }
 
     private boolean ready(Player p, String ability, int seconds) {
