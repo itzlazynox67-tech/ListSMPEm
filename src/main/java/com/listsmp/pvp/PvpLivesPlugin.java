@@ -1,0 +1,778 @@
+package com.listsmp.pvp;
+
+import org.bukkit.*;
+import org.bukkit.command.*;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.player.*;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scoreboard.*;
+import org.bukkit.util.Vector;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class PvpLivesPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
+    private final Map<UUID, Integer> lives = new HashMap<>();
+    private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
+    private boolean lifeDisplayEnabled = true;
+    private boolean livesSystemEnabled = true;
+    private int startingLives = 2;
+    private NamespacedKey dashMaceKey;
+    private NamespacedKey customMenuItemKey;
+    private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
+    private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
+    private File livesFile;
+    private org.bukkit.configuration.file.YamlConfiguration livesData;
+
+    @Override public void onEnable() {
+        saveDefaultConfig();
+        lifeDisplayEnabled = getConfig().getBoolean("life-display-enabled", true);
+        livesSystemEnabled = getConfig().getBoolean("lives-system-enabled", true);
+        startingLives = Math.max(1, Math.min(2, getConfig().getInt("starting-lives", 2)));
+        dashMaceKey = new NamespacedKey(this, "dash_mace");
+        customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
+        livesFile = new File(getDataFolder(), "lives.yml");
+        livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
+        for (String id : livesData.getKeys(false)) {
+            try { lives.put(UUID.fromString(id), Math.max(0, Math.min(2, livesData.getInt(id, 2)))); }
+            catch (IllegalArgumentException ignored) {}
+        }
+        getServer().getPluginManager().registerEvents(this, this);
+        Objects.requireNonNull(getCommand("pvpitems")).setExecutor(this);
+        Objects.requireNonNull(getCommand("pvpitems")).setTabCompleter(this);
+        Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
+        Objects.requireNonNull(getCommand("listsmp")).setTabCompleter(this);
+        Objects.requireNonNull(getCommand("lives")).setExecutor(this);
+        Objects.requireNonNull(getCommand("lives")).setTabCompleter(this);
+        refreshLifeHearts();
+        new BukkitRunnable() {
+            @Override public void run() {
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (lifeDisplayEnabled) updateLifeHearts(p);
+                }
+            }
+        }.runTaskTimer(this, 1L, 20L);
+        getLogger().info("PvP Lives enabled.");
+    }
+
+    @Override public void onDisable() { saveLives(); }
+
+    private void saveLives() {
+        for (Map.Entry<UUID, Integer> e : lives.entrySet()) livesData.set(e.getKey().toString(), e.getValue());
+        try { livesData.save(livesFile); } catch (IOException ex) { getLogger().severe("Could not save lives: " + ex.getMessage()); }
+    }
+
+    private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> startingLives); }
+
+    private void setLives(Player target, int amount) {
+        int value = Math.max(0, Math.min(2, amount));
+        lives.put(target.getUniqueId(), value);
+        if (livesSystemEnabled) {
+            if (value == 0) target.setGameMode(GameMode.SPECTATOR);
+            else if (target.getGameMode() == GameMode.SPECTATOR) target.setGameMode(GameMode.SURVIVAL);
+        }
+        saveLives();
+        if (lifeDisplayEnabled) updateLifeHearts(target);
+    }
+
+    private int randomLives() { return 1 + new Random().nextInt(2); }
+
+    private boolean isNpc(Entity entity) {
+        return entity.hasMetadata("NPC") && entity instanceof LivingEntity;
+    }
+
+    private int randomizeNpcs(Collection<World> worlds) {
+        int count = 0;
+        for (World world : worlds) {
+            for (Entity entity : world.getEntities()) {
+                if (!isNpc(entity)) continue;
+                lives.put(entity.getUniqueId(), randomLives());
+                count++;
+            }
+        }
+        saveLives();
+        return count;
+    }
+    @EventHandler public void onLivesCommand(PlayerCommandPreprocessEvent e) {
+        String[] parts = e.getMessage().trim().split("\\s+");
+        if (parts.length != 3 || !parts[0].equalsIgnoreCase("/list")
+                || !parts[1].equalsIgnoreCase("lives") || !parts[2].equalsIgnoreCase("toggle")) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        lifeDisplayEnabled = !lifeDisplayEnabled;
+        getConfig().set("life-display-enabled", lifeDisplayEnabled);
+        saveConfig();
+        refreshLifeHearts();
+        Bukkit.broadcastMessage(ChatColor.GOLD + "Global nametag hearts turned "
+                + (lifeDisplayEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF")
+                + ChatColor.GOLD + " by " + p.getName() + ".");
+    }
+
+    private void showLives(Player p) {
+        updateLifeHearts(p);
+    }
+
+    private Objective lifeObjective() {
+        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        Objective objective = board.getObjective("pvplives");
+        if (objective != null && objective.getRenderType() != RenderType.HEARTS) {
+            objective.unregister();
+            objective = null;
+        }
+        if (objective == null) {
+            objective = board.registerNewObjective("pvplives", "dummy",
+                    ChatColor.RED + "❤", RenderType.HEARTS);
+        }
+        return objective;
+    }
+
+    private void updateLifeHearts(Player p) {
+        if (!lifeDisplayEnabled) return;
+        Objective objective = lifeObjective();
+        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        // Scoreboard HEARTS uses half-heart points: 4 points = 2 full hearts.
+        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)) * 2);
+    }
+
+    private void refreshLifeHearts() {
+        Objective objective = lifeObjective();
+        if (!lifeDisplayEnabled) {
+            objective.setDisplaySlot(null);
+            return;
+        }
+        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        for (Player online : Bukkit.getOnlinePlayers()) updateLifeHearts(online);
+    }
+
+    @EventHandler public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        lives(p);
+        saveLives();
+        if (livesSystemEnabled && lives(p) <= 0) {
+            if (p.isOp()) p.setGameMode(GameMode.SPECTATOR);
+            else Bukkit.getScheduler().runTask(this, () -> {
+                if (p.isOnline()) p.kickPlayer(ChatColor.RED + "You have been eliminated.");
+            });
+        }
+        if (lifeDisplayEnabled) updateLifeHearts(p);
+    }
+
+    @EventHandler public void onDeath(PlayerDeathEvent e) {
+        if (!livesSystemEnabled) return;
+        Player p = e.getEntity();
+        lives.put(p.getUniqueId(), Math.max(0, lives(p) - 1));
+        saveLives();
+        Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
+        if (lives(p) == 0) {
+            e.setDeathMessage(null);
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 1.0f, 1.0f);
+            p.sendMessage(ChatColor.RED + "You have been eliminated.");
+            if (p.isOp()) {
+                Bukkit.broadcastMessage(ChatColor.YELLOW + p.getName() + " left the game");
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (p.isOnline()) p.setGameMode(GameMode.SPECTATOR);
+                });
+            } else {
+                Bukkit.getScheduler().runTaskLater(this, () -> {
+                    if (p.isOnline()) p.kickPlayer(ChatColor.RED + "You have been eliminated.");
+                }, 1L);
+            }
+        } else {
+            p.sendMessage(ChatColor.GOLD + "You lost a life.");
+        }
+    }
+
+    @EventHandler public void onRespawn(PlayerRespawnEvent e) {
+        Player p = e.getPlayer();
+        if (!livesSystemEnabled) return;
+        if (lives(p) <= 0 && p.isOp()) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
+        else Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (lifeDisplayEnabled) updateLifeHearts(p);
+        }, 2L);
+    }
+
+    private ItemStack menuItem(Material material, String name, String ability, String details) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + name + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
+        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
+                ChatColor.AQUA + "✧ " + ChatColor.WHITE + ability,
+                ChatColor.GRAY + details,
+                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack createDashMace() {
+        ItemStack mace = new ItemStack(Material.MACE);
+        ItemMeta meta = mace.getItemMeta();
+        meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.DENSITY, 5, true);
+        meta.addEnchant(Enchantment.WIND_BURST, 3, true);
+        meta.addEnchant(Enchantment.BREACH, 4, true);
+        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+        meta.addEnchant(Enchantment.MENDING, 1, true);
+        meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
+        meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
+                ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
+                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III, Breach IV",
+                ChatColor.GRAY + "Unbreakable",
+                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        mace.setItemMeta(meta);
+        return mace;
+    }
+
+    private void applyMaxEnchants(ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+        // Every weapon distributed by the custom-item menu is unbreakable.
+        meta.setUnbreakable(true);
+        switch (item.getType()) {
+            case DIAMOND_SWORD, NETHERITE_SWORD -> {
+                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
+                meta.addEnchant(Enchantment.LOOTING, 3, true);
+                meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
+                meta.addEnchant(Enchantment.KNOCKBACK, 2, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case DIAMOND_AXE, NETHERITE_AXE -> {
+                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.EFFICIENCY, 5, true);
+                meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
+                meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
+                meta.addEnchant(Enchantment.LOOTING, 3, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+                // Match netherite sword swing speed while retaining native axe hit damage
+                // and vanilla shield disabling.
+                meta.addAttributeModifier(org.bukkit.attribute.Attribute.ATTACK_SPEED,
+                        new org.bukkit.attribute.AttributeModifier(
+                                new NamespacedKey(this, "doomcleaver_sword_speed"),
+                                0.7,
+                                org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,
+                                org.bukkit.inventory.EquipmentSlotGroup.MAINHAND));
+            }
+            case TRIDENT -> {
+                meta.addEnchant(Enchantment.RIPTIDE, 3, true);
+                meta.addEnchant(Enchantment.IMPALING, 5, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case BOW -> {
+                meta.addEnchant(Enchantment.POWER, 5, true);
+                meta.addEnchant(Enchantment.PUNCH, 2, true);
+                meta.addEnchant(Enchantment.FLAME, 1, true);
+                meta.addEnchant(Enchantment.INFINITY, 1, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+            }
+            case CROSSBOW -> {
+                meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
+                meta.addEnchant(Enchantment.MULTISHOT, 1, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case SHIELD -> {
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            default -> { }
+        }
+        item.setItemMeta(meta);
+    }
+
+    private void openListSmpMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, LISTSMP_MENU_TITLE);
+        ItemStack items = new ItemStack(Material.CHEST);
+        ItemMeta itemsMeta = items.getItemMeta();
+        itemsMeta.setDisplayName(ChatColor.GOLD + "Items");
+        itemsMeta.setLore(List.of(ChatColor.GRAY + "Open the special weapon menu."));
+        items.setItemMeta(itemsMeta);
+        menu.setItem(11, items);
+
+        ItemStack livesItem = new ItemStack(Material.RED_DYE);
+        ItemMeta livesMeta = livesItem.getItemMeta();
+        livesMeta.setDisplayName(ChatColor.RED + "Lives");
+        livesMeta.setLore(List.of(ChatColor.GRAY + "Your current lives: " + lives(player) + "/2",
+                ChatColor.GRAY + "Two lives are displayed as two hearts below your name."));
+        livesItem.setItemMeta(livesMeta);
+        menu.setItem(15, livesItem);
+        player.openInventory(menu);
+    }
+
+    @EventHandler public void onListSmpMenuClick(InventoryClickEvent e) {
+        if (!LISTSMP_MENU_TITLE.equals(e.getView().getTitle())) return;
+        e.setCancelled(true);
+        if (e.getRawSlot() < 0 || e.getRawSlot() >= e.getView().getTopInventory().getSize()) return;
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        ItemStack clicked = e.getCurrentItem();
+        if (clicked == null || clicked.getType() == Material.AIR) return;
+        if (clicked.getType() == Material.CHEST) {
+            openWeaponMenu(player);
+        } else if (clicked.getType() == Material.RED_DYE) {
+            player.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(player)
+                    + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(player))));
+            player.closeInventory();
+        }
+    }
+
+    private void openWeaponMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
+        menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
+                "VOID SLASH", "One enormous crescent slash  •  Sneak + right-click  •  12s cooldown"));
+        menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
+                "SWORD + AXE HYBRID", "Sword-speed attacks and sweeping damage  •  Keeps axe damage and shield-stunning  •  No active ability"));
+        menu.setItem(12, createDashMace());
+        menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
+                "TIDAL CRASH", "Water shockwave and knockback  •  18s cooldown"));
+        menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
+                "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
+        menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
+                "RAPID RELOAD", "Quick Charge III for 20 minutes"));
+        menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
+                "LAST STAND", "Temporary invulnerability  •  No cooldown"));
+        player.openInventory(menu);
+    }
+
+    @EventHandler public void onWeaponMenuClick(InventoryClickEvent e) {
+        if (!WEAPON_MENU_TITLE.equals(e.getView().getTitle())) return;
+        e.setCancelled(true);
+        if (e.getRawSlot() < 0 || e.getRawSlot() >= e.getView().getTopInventory().getSize()) return;
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        ItemStack clicked = e.getCurrentItem();
+        if (clicked == null || clicked.getType() == Material.AIR) return;
+        ItemStack reward;
+        switch (clicked.getType()) {
+            case NETHERITE_SWORD -> reward = new ItemStack(Material.NETHERITE_SWORD);
+            case NETHERITE_AXE -> reward = new ItemStack(Material.NETHERITE_AXE);
+            case MACE -> reward = createDashMace();
+            case TRIDENT -> reward = new ItemStack(Material.TRIDENT);
+            case BOW -> reward = new ItemStack(Material.BOW);
+            case CROSSBOW -> reward = new ItemStack(Material.CROSSBOW);
+            case SHIELD -> reward = new ItemStack(Material.SHIELD);
+            default -> { return; }
+        }
+        applyMaxEnchants(reward);
+        ItemMeta rewardMeta = reward.getItemMeta();
+        rewardMeta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
+        if (clicked.getType() != Material.MACE) {
+            ItemMeta menuMeta = clicked.getItemMeta();
+            if (menuMeta != null && menuMeta.hasDisplayName()) rewardMeta.setDisplayName(menuMeta.getDisplayName());
+            if (menuMeta != null && menuMeta.hasLore()) rewardMeta.setLore(menuMeta.getLore());
+            reward.setItemMeta(rewardMeta);
+        }
+        Map<Integer, ItemStack> leftover = player.getInventory().addItem(reward);
+        for (ItemStack item : leftover.values()) player.getWorld().dropItemNaturally(player.getLocation(), item);
+        player.sendMessage(ChatColor.GREEN + "Claimed " + clicked.getItemMeta().getDisplayName() + ChatColor.GREEN + "!");
+        player.closeInventory();
+    }
+
+    private boolean isCustomWeapon(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta != null && meta.getPersistentDataContainer()
+                .has(customMenuItemKey, PersistentDataType.BYTE);
+    }
+
+    @EventHandler public void onInteract(PlayerInteractEvent e) {
+        if (!e.getAction().isRightClick()) return;
+        Player p = e.getPlayer();
+        ItemStack item = e.getHand() == EquipmentSlot.OFF_HAND
+                ? p.getInventory().getItemInOffHand() : e.getItem();
+
+        // Only ListSMP-issued weapons may trigger plugin abilities. Vanilla items
+        // are left completely untouched, including their normal right-click behavior.
+        if (!isCustomWeapon(item)) return;
+        Material type = item.getType();
+
+        if (type == Material.SHIELD) {
+            if (p.isSneaking() && hasWeaponName(item, "BULWARK")) {
+                e.setCancelled(true);
+                activateShield(p);
+            }
+            return;
+        }
+        if (e.getHand() == EquipmentSlot.OFF_HAND) return;
+        switch (type) {
+            case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
+                if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
+            }
+            case MACE -> skyDash(p, item);
+            case TRIDENT -> {
+                if (p.isSneaking()) {
+                    e.setCancelled(true);
+                    tidalCrash(p);
+                }
+            }
+            case BOW -> {
+                bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
+                p.sendMessage(ChatColor.GOLD + "✦ DRAGONFIRE: " + ChatColor.RED + "EXPLOSIVE SHOT ARMED");
+            }
+            case CROSSBOW -> rapidReload(p);
+            default -> {}
+        }
+    }
+
+    private void activateShield(Player p) {
+        p.setInvulnerable(true);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
+        p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 35, .55, .8, .55, .12);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 18, .45, .65, .45, .06);
+        p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (p.isOnline()) p.setInvulnerable(false);
+        }, 400L);
+    }
+
+    private boolean ready(Player p, String ability, int seconds) {
+        String key = p.getUniqueId() + ":" + ability;
+        long now = System.currentTimeMillis();
+        long until = cooldowns.getOrDefault(key, 0L);
+        if (until > now) {
+            p.sendActionBar(ChatColor.RED + ability + " cooldown: " + ((until - now + 999) / 1000) + "s");
+            return false;
+        }
+        cooldowns.put(key, now + seconds * 1000L);
+        return true;
+    }
+
+    private List<LivingEntity> targets(Player p, double range, double minDot) {
+        Vector look = p.getEyeLocation().getDirection().normalize();
+        List<LivingEntity> found = new ArrayList<>();
+        for (Entity entity : p.getNearbyEntities(range, range, range)) {
+            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
+            Vector toward = target.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
+            if (toward.length() <= range && look.dot(toward.normalize()) >= minDot) found.add(target);
+        }
+        return found;
+    }
+
+    private boolean hasWeaponName(ItemStack item, String name) {
+        if (item == null || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta != null && meta.hasDisplayName()
+                && ChatColor.stripColor(meta.getDisplayName()).equalsIgnoreCase(name);
+    }
+
+    private void bladeBreak(Player p) {
+        if (!ready(p, "voidbreaker-slash", 12)) return;
+        p.sendMessage(ChatColor.LIGHT_PURPLE + "✦ VOIDBREAKER: " + ChatColor.RED + "VOID SLASH!");
+        World world = p.getWorld();
+        Location origin = p.getEyeLocation().clone().add(p.getEyeLocation().getDirection().normalize().multiply(2.2));
+        Vector forward = p.getEyeLocation().getDirection().normalize();
+        Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
+        Set<UUID> hit = new HashSet<>();
+
+        // One enormous crescent-shaped slash, rather than the old three-projectile barrage.
+        for (int step = -12; step <= 12; step++) {
+            double angle = Math.toRadians(step * 6.0);
+            Vector side = right.clone().multiply(Math.sin(angle) * 4.8);
+            Vector depth = forward.clone().multiply(Math.cos(angle) * 2.2);
+            Location point = origin.clone().add(side).add(depth);
+            for (int y = 0; y < 5; y++) {
+                Location particlePoint = point.clone().add(0, y * .42, 0);
+                world.spawnParticle(Particle.SWEEP_ATTACK, particlePoint, 2, .12, .12, .12, .01);
+                world.spawnParticle(Particle.END_ROD, particlePoint, 2, .10, .16, .10, .015);
+                world.spawnParticle(Particle.CRIT, particlePoint, 3, .16, .18, .16, .06);
+            }
+        }
+
+        for (Entity entity : world.getNearbyEntities(p.getLocation(), 8, 5, 8)) {
+            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
+                    || hit.contains(target.getUniqueId())) continue;
+            Vector toward = target.getLocation().toVector().subtract(p.getLocation().toVector());
+            double distance = toward.length();
+            if (distance > 8 || distance < .1 || forward.dot(toward.normalize()) < .25) continue;
+            hit.add(target.getUniqueId());
+            target.damage(20.0, p);
+            target.setVelocity(target.getVelocity().add(forward.clone().multiply(.55)).setY(.18));
+            world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0), 5, .35, .5, .35, .02);
+        }
+        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, .65f);
+        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, .7f);
+    }
+
+    private void skyDash(Player p, ItemStack item) {
+        if (!item.getItemMeta().getPersistentDataContainer().has(dashMaceKey, PersistentDataType.BYTE)) {
+            p.sendMessage(ChatColor.GRAY + "This mace has no dash enchantment.");
+            return;
+        }
+        Vector direction = p.getEyeLocation().getDirection().normalize().multiply(1.85);
+        p.setVelocity(direction);
+        p.setFallDistance(0);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, .8f, 1.25f);
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 22, .3, .25, .3, .08);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 28, .45, .5, .45, .12);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 14, .35, .4, .35, .08);
+        float windPitch = 0.75f + (float) Math.random() * 0.9f;
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, windPitch);
+    }
+
+    private void tidalCrash(Player p) {
+        if (!ready(p, "tidal-crash", 18)) return;
+        Vector direction = p.getLocation().getDirection().setY(0).normalize();
+        int hit = 0;
+        for (LivingEntity target : targets(p, 8.0, .55)) {
+            target.damage(32.0, p);
+            target.setVelocity(direction.clone().multiply(1.15).setY(.28));
+            hit++;
+        }
+        // Build a short-lived rotating whirlpool in front of the player.
+        Location center = p.getLocation().clone().add(direction.clone().multiply(4.0)).add(0, .15, 0);
+        World world = p.getWorld();
+        new BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                if (tick >= 24 || !world.equals(center.getWorld())) {
+                    cancel();
+                    return;
+                }
+                double rotation = tick * 0.48;
+                for (int arm = 0; arm < 3; arm++) {
+                    double angle = rotation + arm * (Math.PI * 2.0 / 3.0);
+                    double radius = 2.15 - (tick / 24.0) * .75;
+                    double x = Math.cos(angle) * radius;
+                    double z = Math.sin(angle) * radius;
+                    double y = .15 + (tick / 24.0) * 2.6;
+                    Location spray = center.clone().add(x, y, z);
+                    world.spawnParticle(Particle.SPLASH, spray, 5, .12, .16, .12, .08);
+                    world.spawnParticle(Particle.BUBBLE, spray, 3, .08, .12, .08, .025);
+                    world.spawnParticle(Particle.CLOUD, spray, 1, .05, .08, .05, .015);
+                }
+                world.spawnParticle(Particle.BUBBLE, center.clone().add(0, .35, 0), 7, .28, .3, .28, .035);
+                world.spawnParticle(Particle.SPLASH, center.clone().add(0, .1, 0), 9, .7, .08, .7, .04);
+                if (tick % 6 == 0) {
+                    world.playSound(center, Sound.ENTITY_PLAYER_SPLASH, .8f, .75f + tick * .025f);
+                }
+                tick++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
+        world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, .9f, 1.15f);
+        world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, .8f, 1.0f);
+        world.spawnParticle(Particle.FLASH, center, 1);
+        p.sendMessage(ChatColor.AQUA + "Tidal Crash! " + hit + " target(s) hit.");
+    }
+
+    private void rapidReload(Player p) {
+        ItemStack crossbow = p.getInventory().getItemInMainHand();
+        ItemMeta meta = crossbow.getItemMeta();
+        int previousLevel = meta.getEnchantLevel(Enchantment.QUICK_CHARGE);
+        meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
+        crossbow.setItemMeta(meta);
+        p.sendMessage(ChatColor.YELLOW + "Rapid Reload activated.");
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, .9f, 1.45f);
+        p.getWorld().spawnParticle(Particle.CRIT, p.getLocation().add(0, 1, 0), 16, .4, .5, .4, .1);
+        p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 24, .45, .6, .45, .5);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!crossbow.hasItemMeta()) return;
+            ItemMeta restored = crossbow.getItemMeta();
+            restored.removeEnchant(Enchantment.QUICK_CHARGE);
+            if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
+            crossbow.setItemMeta(restored);
+        }, 20L * 60L * 20L);
+    }
+
+    @EventHandler public void onBowHit(ProjectileHitEvent e) {
+        if (!(e.getEntity() instanceof Arrow arrow) || !(arrow.getShooter() instanceof Player shooter)) return;
+        Long until = bowCharged.remove(shooter.getUniqueId());
+        if (until == null || until < System.currentTimeMillis()) return;
+        Location at = arrow.getLocation();
+        at.getWorld().createExplosion(at, 3.5f, false, true, shooter);
+        at.getWorld().spawnParticle(Particle.EXPLOSION, at, 1);
+        at.getWorld().spawnParticle(Particle.CRIT, at, 24, .8, .5, .8, .15);
+        at.getWorld().spawnParticle(Particle.FLAME, at, 18, .65, .4, .65, .04);
+        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 16, .7, .5, .7, .08);
+        at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, .7f, 1.35f);
+        for (Entity entity : at.getWorld().getNearbyEntities(at, 3, 3, 3)) {
+            if (entity instanceof LivingEntity target && target != shooter) {
+                target.damage(32.0, shooter);
+                Vector push = target.getLocation().toVector().subtract(at.toVector()).normalize().multiply(.55).setY(.2);
+                target.setVelocity(target.getVelocity().add(push));
+            }
+        }
+        arrow.remove();
+    }
+
+    private boolean handleLivesCommand(Player sender, String[] args) {
+        if (args.length == 0) {
+            sender.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(sender) + " ❤"
+                    + ChatColor.GRAY + " | System: " + (livesSystemEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+            sender.sendMessage(ChatColor.YELLOW + "Use /lives <player> to check another player.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("off")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            livesSystemEnabled = false;
+            getConfig().set("lives-system-enabled", false);
+            saveConfig();
+            lifeDisplayEnabled = false;
+            getConfig().set("life-display-enabled", false);
+            saveConfig();
+            refreshLifeHearts();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (online.getGameMode() == GameMode.SPECTATOR && lives(online) <= 0) online.setGameMode(GameMode.SURVIVAL);
+            }
+            Bukkit.broadcastMessage(ChatColor.RED + "The lives system has been disabled. Saved life totals are preserved.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("on")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            livesSystemEnabled = true;
+            lifeDisplayEnabled = true;
+            getConfig().set("lives-system-enabled", true);
+            getConfig().set("life-display-enabled", true);
+            saveConfig();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (lives(online) <= 0) online.setGameMode(GameMode.SPECTATOR);
+            }
+            refreshLifeHearts();
+            Bukkit.broadcastMessage(ChatColor.GREEN + "The lives system has been enabled.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("randomnpcs")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            int count = randomizeNpcs(List.of(sender.getWorld()));
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs in this world (1–2).");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("randomallnpcs")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            int count = randomizeNpcs(Bukkit.getWorlds());
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs across all loaded worlds (1–2).");
+            return true;
+        }
+                if (args.length == 1) {
+            Player target = Bukkit.getPlayerExact(args[0]);
+            if (target == null) sender.sendMessage(ChatColor.RED + "That player is not online.");
+            else sender.sendMessage(ChatColor.GOLD + target.getName() + "'s lives: " + ChatColor.RED + lives(target) + " ❤");
+            return true;
+        }
+        if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                || args[0].equalsIgnoreCase("remove"))) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage(ChatColor.RED + "That player is not online."); return true; }
+            int amount;
+            try { amount = Integer.parseInt(args[2]); }
+            catch (NumberFormatException ex) { sender.sendMessage(ChatColor.RED + "Amount must be a whole number."); return true; }
+            if (amount < 0 || amount > 2) { sender.sendMessage(ChatColor.RED + "Amount must be between 0 and 2 (maximum lives: 2)."); return true; }
+            int next = args[0].equalsIgnoreCase("set") ? amount
+                    : args[0].equalsIgnoreCase("add") ? lives(target) + amount : Math.max(0, lives(target) - amount);
+            setLives(target, next);
+            sender.sendMessage(ChatColor.GREEN + "Updated " + target.getName() + "'s lives to " + next + ".");
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("random")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage(ChatColor.RED + "That player is not online."); return true; }
+            int amount = randomLives();
+            setLives(target, amount);
+            sender.sendMessage(ChatColor.GREEN + "Set " + target.getName() + "'s lives to " + amount + ".");
+            return true;
+        }
+        sender.sendMessage(ChatColor.YELLOW + "Lives commands: /lives, /lives <player>, /lives set|add|remove <player> <amount>, /lives random <player>, /lives on|off, /lives randomnpcs, /lives randomallnpcs");
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("listsmp")) {
+            if (!sender.isOp()) return Collections.emptyList();
+            if (args.length == 1) return partialMatches(args[0], List.of("items", "lives", "reset"));
+            if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
+                return partialMatches(args[1], List.of("cooldown"));
+            return Collections.emptyList();
+        }
+        if (command.getName().equalsIgnoreCase("pvpitems")) {
+            if (!sender.hasPermission("pvplives.admin")) return Collections.emptyList();
+            if (args.length == 1) return partialMatches(args[0], List.of("mace", "reset"));
+            if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
+                return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            return Collections.emptyList();
+        }
+        if (command.getName().equalsIgnoreCase("lives")) {
+            if (args.length == 1) return partialMatches(args[0],
+                    List.of("on", "off", "randomnpcs", "randomallnpcs", "set", "add", "remove", "random"));
+            if (args.length == 2 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                    || args[0].equalsIgnoreCase("remove") || args[0].equalsIgnoreCase("random")))
+                return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                    || args[0].equalsIgnoreCase("remove")))
+                return partialMatches(args[2], List.of("0", "1", "2"));
+            return Collections.emptyList();
+        }
+        return Collections.emptyList();
+    }
+
+    private List<String> partialMatches(String token, Collection<String> choices) {
+        List<String> matches = new ArrayList<>();
+        StringUtil.copyPartialMatches(token, choices, matches);
+        Collections.sort(matches);
+        return matches;
+    }
+
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
+        if (command.getName().equalsIgnoreCase("lives")) {
+            return handleLivesCommand(p, args);
+        }
+        if (command.getName().equalsIgnoreCase("listsmp")) {
+            if (!p.isOp()) {
+                p.sendMessage(ChatColor.RED + "Only operators can use /listsmp commands.");
+                return true;
+            }
+            if (args.length == 0) {
+                openListSmpMenu(p);
+            } else if (args.length == 1 && args[0].equalsIgnoreCase("items")) {
+                openWeaponMenu(p);
+            } else if (args.length == 1 && args[0].equalsIgnoreCase("lives")) {
+                p.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(p)
+                        + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(p))));
+            } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
+                    && args[1].equalsIgnoreCase("cooldown")) {
+                if (!p.hasPermission("pvplives.admin")) {
+                    p.sendMessage(ChatColor.RED + "You need pvplives.admin to reset everyone's cooldowns.");
+                    return true;
+                }
+                cooldowns.clear();
+                bowCharged.clear();
+                Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
+            } else {
+                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items|lives] | /listsmp reset cooldown");
+            }
+            return true;
+        }
+        if (!p.hasPermission("pvplives.admin")) { p.sendMessage(ChatColor.RED + "No permission."); return true; }
+        if (args.length == 1 && args[0].equalsIgnoreCase("mace")) {
+            ItemStack mace = createDashMace();
+            p.getInventory().addItem(mace);
+            p.sendMessage(ChatColor.GREEN + "TEMPEST given.");
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { p.sendMessage(ChatColor.RED + "Player must be online."); return true; }
+            setLives(target, 2);
+            p.sendMessage(ChatColor.GREEN + "Lives reset for " + target.getName() + ".");
+            return true;
+        }
+        p.sendMessage(ChatColor.YELLOW + "Usage: /pvpitems mace | /pvpitems reset <player>");
+        return true;
+    }
+}

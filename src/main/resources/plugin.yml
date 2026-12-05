@@ -1,18 +1,20 @@
-name: Empyrean
+name: PvpLives
 version: 1.0.0
-main: com.listsmp.empyrean.EmpyreanPlugin
+main: com.listsmp.pvp.PvpLivesPlugin
 api-version: '1.21'
-author: ListSMP
-description: Six-element book progression, abilities, Tier 6 quests, and lives.
+description: ListSMP two-life PvP system, menus, and custom weapons.
 commands:
-  empyrean:
-    description: Empyrean player and admin commands
-    usage: /empyrean <quest|give|reload>
-    aliases: [emp]
+  pvpitems:
+    description: Give TEMPEST or reset a player's lives.
+    usage: /pvpitems mace | /pvpitems reset <player>
+    permission: pvplives.admin
+  listsmp:
+    description: Open the OP-only ListSMP menu or manage weapon cooldowns.
+    usage: /listsmp | /listsmp items | /listsmp lives | /listsmp reset cooldown
   lives:
-    description: View and manage player lives
-    usage: /lives [check <player>|set <player> <amount>|revive <player>]
+    description: View player lives or administer the two-life system.
+    usage: /lives [player|set|add|remove|random|on|off|randomnpcs|randomallnpcs]
 permissions:
-  empyrean.admin:
-    description: Allows administration of Empyrean
+  pvplives.admin:
+    description: Administer player lives, cooldowns, and custom items.
     default: op

@@ -1,26 +1,7 @@
-# Join roll happens only once per player. Tier 6 is quest-only.
-join-chances:
-  none: 70.0
-  tier-1: 15.0
-  tier-2: 8.0
-  tier-3: 4.0
-  tier-4: 2.9
-  tier-5: 0.1
-
-lives:
-  starting: 2
-  maximum: 2
-  eliminated-mode: SPECTATOR
-
-cooldowns:
-  ability-1: 8
-  ability-2: 18
-  ability-3: 35
-
-quests:
-  player-kills-required: 10
-  materials-required: 64
-
-# Any Tier 1-5 book can upgrade a player to a higher tier.
-# Book element never changes the player's permanent element.
-# Tier 6 can only be earned by completing the element-specific quest.
+# ListSMP PvP Lives settings.
+# Players start with this many lives; the plugin enforces a maximum of 2.
+starting-lives: 2
+# Set false to disable life loss and elimination handling.
+lives-system-enabled: true
+# Set false to hide the hearts displayed below player names.
+life-display-enabled: true

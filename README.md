@@ -1,81 +1,26 @@
-# Empyrean
+# PvP Lives
 
-Empyrean is a Paper 1.21.11 plugin for the ListSMP elemental-book survival system.
+A Paper plugin for a two-life PvP SMP.
 
-## Requirements and build
+## Features
+- Players start with two lives. Their remaining lives appear as hardcore-style heart icons below their nametag.
+- Each death removes one life; players become spectators after their final death.
+- Lives persist across restarts in `plugins/PvpLives/lives.yml`.
+- Weapon abilities, custom sound cues, and distinct particle effects for every ability:
+  - Sword: **Shift + right-click** fires three consecutive Blade Barrage slash waves with sharp attack/chime audio, critical-hit sparks, and bright slash trails. 12-second cooldown.
+  - Axe: **Hit a player with an axe** to apply Frost Lock, briefly freezing them with icy particles and a glassy freeze sound. 24-second cooldown per attacker.
+  - Special mace: **Right-click** to Sky Dash in the direction you look, leaving electric sparks and wind trails with a riptide sound. 8-second cooldown.
+  - Trident: **Shift + right-click** activates Tidal Crash, a water-themed damaging knockback wave with splashes, bubbles, and a conduit sound. 18-second cooldown.
+  - Bow: **Right-click** to charge Explosive Shot, then fire an arrow. The next arrow impact damages nearby entities without breaking blocks, with a fiery impact burst. 25-second cooldown; charge expires after 8 seconds.
+  - Crossbow: **Right-click** activates Rapid Reload, temporarily applying Quick Charge III with an enchantment shimmer and crossbow sound. 20-second cooldown.
+  - Shield: **Shift + right-click** activates Last Stand, briefly granting invulnerability with a totem-like burst and bright particles. 50-second cooldown. Works in either hand.
+- Player command `/list lives toggle` switches the below-nametag heart display **globally** ON or OFF for every player. The setting is saved in the plugin config and persists across restarts.
+- Public command `/listSMP items` opens a weapon menu. Clicking a weapon gives it to the player; each menu item describes its ability and activation.
+- Admin command `/pvpitems mace` gives an unbreakable mace with Density V and Wind Burst II.
+- Admin command `/pvpitems reset <player>` restores an online player's two lives.
 
-- Paper 1.21.11
-- Java 21
-- Gradle 8.10.2 or newer
+## Build
+Run `gradle build` with Java 21. The jar is generated in `build/libs`.
 
-Build with:
-
-```bash
-gradle clean build
-```
-
-The plugin JAR is generated in `build/libs/`. GitHub Actions also builds the project on pushes and pull requests and uploads the JAR as an artifact.
-
-## Install
-
-1. Download the JAR from a successful GitHub Actions run (Actions → Build Empyrean → Artifacts), or build it locally.
-2. Place the JAR in your server's `plugins/` directory.
-3. Restart the Paper server.
-4. Adjust `plugins/Empyrean/config.yml` if needed.
-
-## Elements and progression
-
-Players receive one permanent element on their first join: Fire, Water, Earth, Air, Demonic, or Divine.
-
-Join book chances (configurable):
-- No book: 70%
-- Tier 1: 15%
-- Tier 2: 8%
-- Tier 3: 4%
-- Tier 4: 2.9%
-- Tier 5: 0.1%
-- Tier 6: never rolled; quest-only
-
-Any Tier 1–5 book can upgrade a player's tier if it is higher than their current tier. The book's element does not change the player's element. To upgrade, hold the book and right-click an enchanting table. Tier 6 books cannot upgrade players.
-
-## Ability controls
-
-Hold an Empyrean book in your main hand:
-- Right-click: ability 1
-- Sneak + right-click: ability 2
-- Sneak + press F (swap hands): ability 3
-
-The ability kit and passive are based on the player's own element and tier, not the element printed on the held book. The action bar shows the tier-specific ability name. Cooldowns are configurable.
-
-## Tier 6 quests
-
-Use `/empyrean quest` to see your element-specific objective. By default, it requires 10 player kills and 64 themed materials:
-- Fire: Blaze Powder
-- Water: Prismarine Shard
-- Earth: Amethyst Shard
-- Air: Phantom Membrane
-- Demonic: Ghast Tear
-- Divine: Glowstone Dust
-
-When both requirements are complete, use `/empyrean quest claim`. This grants Tier 6 progression and a Tier 6 relic book.
-
-## Lives
-
-Players start with 2 lives. The first death reduces lives to 1 without dropping the book. On the final death, Empyrean books drop and the player is moved to spectator mode after respawning.
-
-## Commands
-
-- `/empyrean quest` — view Tier 6 quest progress
-- `/empyrean quest claim` — claim completed Tier 6 quest
-- `/empyrean give <player> <element> <tier>` — admin: give a book
-- `/empyrean reload` — admin: reload config
-- `/lives` — view your lives
-- `/lives check <player>` — admin: check an online player's lives
-- `/lives set <player> <amount>` — admin: set online player's lives
-- `/lives revive <player>` — admin: restore starting lives
-
-Elements: `fire`, `water`, `earth`, `air`, `demonic`, `divine`.
-
-## Testing note
-
-This is a functional first implementation of the full progression loop. It still needs a real Paper 1.21.11 server playtest and balancing with the SMP's other plugins. Region-protection integrations are not included yet; the current abilities use entity effects and do not intentionally place or break terrain.
+## Notes
+This is an initial implementation and has not yet been confirmed by a successful build or in-game test. Test it on a staging server before using it on a live world. Cooldowns and ability values can be tuned after PvP playtesting.
