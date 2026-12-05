@@ -348,7 +348,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
-                "RAPID RELOAD", "Quick Charge III for 20 minutes"));
+                "RAPID FIRE", "Hold right-click for 10 seconds to charge, then auto-fire for 10 seconds"));
         menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
                 "LAST STAND", "Temporary invulnerability  •  No cooldown"));
         player.openInventory(menu);
@@ -427,7 +427,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
                 p.sendMessage(ChatColor.GOLD + "✦ DRAGONFIRE: " + ChatColor.RED + "EXPLOSIVE SHOT ARMED");
             }
-            case CROSSBOW -> rapidReload(p);
+            case CROSSBOW -> {
+                if (hasWeaponName(item, "STORMLOADER")) beginStormloaderCharge(p);
+            }
             default -> {}
         }
     }
@@ -635,23 +637,78 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.sendMessage(ChatColor.AQUA + "Tidal Crash! " + hit + " target(s) hit.");
     }
 
-    private void rapidReload(Player p) {
-        ItemStack crossbow = p.getInventory().getItemInMainHand();
-        ItemMeta meta = crossbow.getItemMeta();
-        int previousLevel = meta.getEnchantLevel(Enchantment.QUICK_CHARGE);
-        meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
-        crossbow.setItemMeta(meta);
-        p.sendMessage(ChatColor.YELLOW + "Rapid Reload activated.");
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, .9f, 1.45f);
-        p.getWorld().spawnParticle(Particle.CRIT, p.getLocation().add(0, 1, 0), 16, .4, .5, .4, .1);
-        p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 24, .45, .6, .45, .5);
+    private void beginStormloaderCharge(Player player) {
+        UUID id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        Long existing = cooldowns.get("stormloader-charge:" + id);
+        if (existing != null && existing > now) {
+            player.sendActionBar(ChatColor.RED + "STORMLOADER is already charging or cooling down.");
+            return;
+        }
+        cooldowns.put("stormloader-charge:" + id, now + 30_000L);
+        player.sendMessage(ChatColor.YELLOW + "STORMLOADER charging... Keep it equipped for 10 seconds.");
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, .9f, .8f);
+
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (!crossbow.hasItemMeta()) return;
-            ItemMeta restored = crossbow.getItemMeta();
-            restored.removeEnchant(Enchantment.QUICK_CHARGE);
-            if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
-            crossbow.setItemMeta(restored);
-        }, 20L * 60L * 20L);
+            if (!player.isOnline()) return;
+            ItemStack held = player.getInventory().getItemInMainHand();
+            if (held.getType() != Material.CROSSBOW || !isCustomWeapon(held)
+                    || !hasWeaponName(held, "STORMLOADER")) {
+                cooldowns.remove("stormloader-charge:" + id);
+                player.sendMessage(ChatColor.RED + "STORMLOADER charge cancelled: keep the crossbow in your main hand.");
+                return;
+            }
+            player.sendMessage(ChatColor.LIGHT_PURPLE + "✦ STORMLOADER: " + ChatColor.RED + "RAPID FIRE!");
+            player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 1.6f);
+            new BukkitRunnable() {
+                int ticks = 0;
+                @Override public void run() {
+                    if (!player.isOnline() || ticks >= 200) {
+                        cooldowns.remove("stormloader-charge:" + id);
+                        cancel();
+                        return;
+                    }
+                    ItemStack current = player.getInventory().getItemInMainHand();
+                    if (current.getType() != Material.CROSSBOW || !isCustomWeapon(current)
+                            || !hasWeaponName(current, "STORMLOADER")) {
+                        cooldowns.remove("stormloader-charge:" + id);
+                        player.sendMessage(ChatColor.RED + "STORMLOADER rapid fire ended.");
+                        cancel();
+                        return;
+                    }
+                    int arrowSlot = findArrowSlot(player);
+                    if (arrowSlot < 0) {
+                        cooldowns.remove("stormloader-charge:" + id);
+                        player.sendMessage(ChatColor.RED + "STORMLOADER stopped: you're out of arrows.");
+                        cancel();
+                        return;
+                    }
+                    consumeArrow(player, arrowSlot);
+                    Arrow shot = player.launchProjectile(Arrow.class);
+                    shot.setVelocity(player.getEyeLocation().getDirection().normalize().multiply(3.6));
+                    shot.setDamage(4.0);
+                    shot.setCritical(true);
+                    player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, .7f, 1.8f);
+                    player.getWorld().spawnParticle(Particle.CRIT, player.getEyeLocation(), 3, .08, .08, .08, .04);
+                    ticks += 2;
+                }
+            }.runTaskTimer(this, 0L, 2L);
+        }, 200L);
+    }
+
+    private int findArrowSlot(Player player) {
+        for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack != null && stack.getType() == Material.ARROW && stack.getAmount() > 0) return slot;
+        }
+        return -1;
+    }
+
+    private void consumeArrow(Player player, int slot) {
+        ItemStack stack = player.getInventory().getItem(slot);
+        if (stack == null) return;
+        if (stack.getAmount() <= 1) player.getInventory().setItem(slot, null);
+        else stack.setAmount(stack.getAmount() - 1);
     }
 
     @EventHandler public void onBowHit(ProjectileHitEvent e) {
