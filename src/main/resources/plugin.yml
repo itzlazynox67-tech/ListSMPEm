@@ -12,11 +12,10 @@ commands:
   lives:
     description: View and manage player lives
     usage: /lives [check <player>|set <player> <amount>|revive <player>]
+  roll:
+    description: Randomly assign an Empyrean element and tier
+    usage: /roll [player]
 permissions:
   empyrean.admin:
     description: Allows administration of Empyrean
     default: op
-
-  roll:
-    description: Randomly assign an Empyrean element and tier
-    usage: /roll [player]
