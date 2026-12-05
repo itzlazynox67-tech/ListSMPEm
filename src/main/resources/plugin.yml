@@ -3,12 +3,12 @@ version: 1.0.0
 main: com.listsmp.empyrean.EmpyreanPlugin
 api-version: '1.21'
 author: ListSMP
-description: Six-element book progression, abilities, Tier 6 quests, and lives.
+description: Ten-element book progression, tier abilities, passives, quests, and lives.
 commands:
   empyrean:
     description: Empyrean player and admin commands
-    usage: /empyrean <quest|give|reload>
-    aliases: [emp]
+    usage: /listsmp <help|give|giveall|elements|tiers|ability|stats|reset|reload>
+    aliases: [emp, listsmp]
   lives:
     description: View and manage player lives
     usage: /lives [check <player>|set <player> <amount>|revive <player>]
@@ -16,3 +16,7 @@ permissions:
   empyrean.admin:
     description: Allows administration of Empyrean
     default: op
+
+  roll:
+    description: Randomly assign an Empyrean element and tier
+    usage: /roll [player]
