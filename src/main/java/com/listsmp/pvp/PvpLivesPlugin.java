@@ -68,7 +68,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> 2); }
 
     private void setLives(Player target, int amount) {
-        int value = Math.max(0, amount);
+        int value = Math.max(0, Math.min(2, amount));
         lives.put(target.getUniqueId(), value);
         if (livesSystemEnabled) {
             if (value == 0) target.setGameMode(GameMode.SPECTATOR);
@@ -78,7 +78,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (lifeDisplayEnabled) updateLifeHearts(target);
     }
 
-    private int randomLives() { return 1 + new Random().nextInt(5); }
+    private int randomLives() { return 1 + new Random().nextInt(2); }
 
     private boolean isNpc(Entity entity) {
         return entity.hasMetadata("NPC") && entity instanceof LivingEntity;
@@ -159,14 +159,28 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         lives.put(p.getUniqueId(), Math.max(0, lives(p) - 1));
         saveLives();
         Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
-        if (lives(p) == 0) p.sendMessage(ChatColor.RED + "You have been eliminated.");
-        else p.sendMessage(ChatColor.GOLD + "You lost a life.");
+        if (lives(p) == 0) {
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 1.0f, 1.0f);
+            p.sendMessage(ChatColor.RED + "You have been eliminated.");
+            if (p.isOp()) {
+                Bukkit.broadcastMessage(ChatColor.YELLOW + p.getName() + " left the game");
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (p.isOnline()) p.setGameMode(GameMode.SPECTATOR);
+                });
+            } else {
+                Bukkit.getScheduler().runTaskLater(this, () -> {
+                    if (p.isOnline()) p.kickPlayer(ChatColor.RED + "You have been eliminated.");
+                }, 1L);
+            }
+        } else {
+            p.sendMessage(ChatColor.GOLD + "You lost a life.");
+        }
     }
 
     @EventHandler public void onRespawn(PlayerRespawnEvent e) {
         Player p = e.getPlayer();
         if (!livesSystemEnabled) return;
-        if (lives(p) <= 0) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
+        if (lives(p) <= 0 && p.isOp()) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
         else Bukkit.getScheduler().runTaskLater(this, () -> {
             if (lifeDisplayEnabled) updateLifeHearts(p);
         }, 2L);
@@ -485,7 +499,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (args.length == 1 && args[0].equalsIgnoreCase("randomnpcs")) {
             if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
             int count = randomizeNpcs(List.of(sender.getWorld()));
-            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs in this world (1–5).");
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs in this world (1–2).");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("randomallnpcs")) {
@@ -508,7 +522,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             int amount;
             try { amount = Integer.parseInt(args[2]); }
             catch (NumberFormatException ex) { sender.sendMessage(ChatColor.RED + "Amount must be a whole number."); return true; }
-            if (amount < 0 || amount > 1000) { sender.sendMessage(ChatColor.RED + "Amount must be between 0 and 1000."); return true; }
+            if (amount < 0 || amount > 2) { sender.sendMessage(ChatColor.RED + "Amount must be between 0 and 2 (maximum lives: 2)."); return true; }
             int next = args[0].equalsIgnoreCase("set") ? amount
                     : args[0].equalsIgnoreCase("add") ? lives(target) + amount : Math.max(0, lives(target) - amount);
             setLives(target, next);
