@@ -102,15 +102,17 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         if (!e.getAction().isRightClick()) return;
 
-        if (isWeapon(type)) e.setCancelled(true);
+        if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW) e.setCancelled(true);
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> bladeBreak(p);
             case DIAMOND_AXE, NETHERITE_AXE, IRON_AXE, GOLDEN_AXE, STONE_AXE, WOODEN_AXE -> frostLock(p);
             case MACE -> skyDash(p, item);
             case TRIDENT -> tidalCrash(p);
             case BOW -> {
-                bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
-                p.sendMessage(ChatColor.AQUA + "Explosive Shot ready for your next arrow.");
+                if (ready(p, "explosive-shot", 25)) {
+                    bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
+                    p.sendMessage(ChatColor.AQUA + "Explosive Shot ready for your next arrow.");
+                }
             }
             case CROSSBOW -> rapidReload(p);
             default -> {}
