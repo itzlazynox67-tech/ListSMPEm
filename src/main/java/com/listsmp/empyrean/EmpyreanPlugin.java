@@ -20,10 +20,18 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 public final class EmpyreanPlugin extends JavaPlugin implements Listener, CommandExecutor {
-    private NamespacedKey bookKey, elementKey, tierKey, livesKey, joinedKey;
+    private NamespacedKey bookKey, elementKey, tierKey, livesKey, joinedKey, questKillsKey;
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
     private final Random random = new Random();
     private static final List<String> ELEMENTS = List.of("FIRE", "WATER", "EARTH", "AIR", "DEMONIC", "DIVINE");
+    private static final Map<String, String[][]> ABILITY_NAMES = Map.of(
+        "FIRE", new String[][]{{"Spark Shot","Ember Jump","Flash Flame"},{"Fireball","Flame Dash","Heatwave"},{"Fire Wave","Burning Chains","Flame Shield"},{"Phoenix Dive","Fire Tornado","Rebirth"},{"Dragon Breath","Meteor Shower","Dragon Wings"},{"Solar Judgment","World Inferno","Sun Form"}},
+        "WATER", new String[][]{{"Water Splash","Bubble Jump","Water Veil"},{"Water Shot","Current","Bubble Shield"},{"Tidal Wave","Aqua Prison","Healing Rain"},{"Kraken Arms","Whirlpool","Deep Sea Protection"},{"Tsunami","Leviathan Call","Ocean's Blessing"},{"Ocean's Wrath","Divine Flood","Ocean Form"}},
+        "EARTH", new String[][]{{"Pebble Shot","Mini Wall","Ground Slam"},{"Stone Fist","Earth Wall","Rock Armor"},{"Root Trap","Rockfall","Nature's Touch"},{"Crystal Spikes","Crystal Armor","Crystal Burst"},{"Earthquake","Mountain Prison","Titan's Leap"},{"Worldbreaker","Titan's Grasp","Titan Form"}},
+        "AIR", new String[][]{{"Wind Push","Small Leap","Air Shield"},{"Gust Blast","Wind Dash","Air Bubble"},{"Wind Blade","Cyclone","Sky Jump"},{"Thunder Strike","Sky Launch","Wind Prison"},{"Hurricane","Lightning Rain","Storm Flight"},{"Divine Storm","Heaven's Wrath","Wind God Form"}},
+        "DEMONIC", new String[][]{{"Dark Bolt","Fear Pulse","Shadow Veil"},{"Soul Drain","Shadow Step","Curse Mark"},{"Hellfire","Shadow Chains","Soul Explosion"},{"Demon Claws","Abyss Burst","Demon Form"},{"Hell's Gate","Soul Reaper","Demon Wings"},{"Apocalypse","Underworld Prison","True Demon Form"}},
+        "DIVINE", new String[][]{{"Light Spark","Small Heal","Flash of Light"},{"Holy Shield","Light Dash","Healing Touch"},{"Divine Beam","Healing Circle","Holy Burst"},{"Angel Wings","Holy Explosion","Divine Protection"},{"Judgment","Resurrection Blessing","Seraph Form"},{"Heaven's Wrath","Divine Sanctuary","God Form"}}
+    );
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -32,9 +40,11 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
         tierKey = new NamespacedKey(this, "tier");
         livesKey = new NamespacedKey(this, "lives");
         joinedKey = new NamespacedKey(this, "join_rolled");
+        questKillsKey = new NamespacedKey(this, "quest_kills");
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("empyrean")).setExecutor(this);
         Objects.requireNonNull(getCommand("lives")).setExecutor(this);
+        Bukkit.getScheduler().runTaskTimer(this, this::applyPassives, 20L, 20L);
         getLogger().info("Empyrean enabled.");
     }
 
@@ -54,6 +64,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
     private void setLives(Player p, int amount) {
         p.getPersistentDataContainer().set(livesKey, PersistentDataType.INTEGER,
                 Math.max(0, Math.min(getConfig().getInt("lives.maximum", 2), amount)));
+        updateScoreboard(p);
     }
     private void message(Player p, String text) { p.sendMessage(ChatColor.LIGHT_PURPLE + "[Empyrean] " + ChatColor.WHITE + text); }
 
@@ -69,6 +80,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             message(p, "Your element is " + title(element(p)) + ". " +
                     (rolled == 0 ? "No book was found for you this time." : "You received a Tier " + rolled + " book."));
         }
+        updateScoreboard(p);
     }
 
     private int rollTier() {
@@ -102,28 +114,35 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onInteract(PlayerInteractEvent e) {
         if (e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
-        if (isBook(e.getItem()) && (e.getAction().isRightClick())) {
+        if (!e.getAction().isRightClick()) return;
+        ItemStack held = p.getInventory().getItemInMainHand();
+        if (!isBook(held)) return;
+        if (e.getClickedBlock() != null && e.getClickedBlock().getType() == Material.ENCHANTING_TABLE) {
             e.setCancelled(true);
-            ItemMeta meta = e.getItem().getItemMeta();
+            ItemMeta meta = held.getItemMeta();
             int bookTier = meta.getPersistentDataContainer().getOrDefault(tierKey, PersistentDataType.INTEGER, 0);
-            if (bookTier >= 6) { message(p, "Tier 6 is quest-only and cannot be applied from a book."); return; }
+            if (bookTier >= 6) { message(p, "Tier 6 is quest-only and cannot upgrade players."); return; }
             if (bookTier <= tier(p)) { message(p, "That book cannot upgrade your current tier."); return; }
             p.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, bookTier);
-            e.getItem().setAmount(e.getItem().getAmount() - 1);
+            held.setAmount(held.getAmount() - 1);
             message(p, "Your " + title(element(p)) + " progression is now Tier " + bookTier + ".");
             p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
+            updateScoreboard(p);
             return;
         }
-        if (e.getAction().isRightClick() && !p.isSneaking()) { e.setCancelled(true); useAbility(p, 1); }
-        else if (e.getAction().isRightClick() && p.isSneaking()) { e.setCancelled(true); useAbility(p, 2); }
+        e.setCancelled(true);
+        useAbility(p, p.isSneaking() ? 2 : 1);
     }
 
     @EventHandler public void onSwap(PlayerSwapHandItemsEvent e) {
-        if (e.getPlayer().isSneaking()) { e.setCancelled(true); useAbility(e.getPlayer(), 3); }
+        Player p = e.getPlayer();
+        if (isBook(p.getInventory().getItemInMainHand()) && p.isSneaking()) { e.setCancelled(true); useAbility(p, 3); }
     }
 
     private void useAbility(Player p, int slot) {
-        int playerTier = Math.max(1, tier(p));
+        int playerTier = tier(p);
+        if (playerTier < 1) { message(p, "Upgrade to Tier 1 before using active abilities."); return; }
+        if (!isBook(p.getInventory().getItemInMainHand())) return;
         String element = element(p);
         String key = element + ":" + slot;
         long now = System.currentTimeMillis();
@@ -237,7 +256,10 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             }
         }
         p.playSound(loc, Sound.BLOCK_BEACON_POWER_SELECT, .8f, 1.3f);
-        message(p, title(element) + " ability " + slot + " activated (Tier " + playerTier + ").");
+        String[][] names = ABILITY_NAMES.get(element);
+        String spell = names[Math.min(5, playerTier - 1)][slot - 1];
+        p.sendActionBar(net.kyori.adventure.text.Component.text(spell + " activated"));
+        message(p, spell + " activated (Tier " + playerTier + ").");
     }
 
     @EventHandler public void onDamage(EntityDamageEvent e) {
@@ -258,6 +280,12 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         Player p = e.getEntity();
+        if (p.getKiller() != null) {
+            Player killer = p.getKiller();
+            int count = killer.getPersistentDataContainer().getOrDefault(questKillsKey, PersistentDataType.INTEGER, 0);
+            killer.getPersistentDataContainer().set(questKillsKey, PersistentDataType.INTEGER, count + 1);
+            updateScoreboard(killer);
+        }
         int remaining = Math.max(0, lives(p) - 1);
         setLives(p, remaining);
         e.setDeathMessage(e.getDeathMessage() + ChatColor.GRAY + " [" + remaining + " lives left]");
@@ -273,6 +301,85 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             }
             message(p, "You have been eliminated. Your Empyrean book has dropped.");
         }
+    }
+
+    private void applyPassives() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            String el = element(p);
+            int t = tier(p);
+            int ticks = 45;
+            switch (el) {
+                case "FIRE" -> { if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, ticks, 0, true, false)); }
+                case "WATER" -> {
+                    if (t >= 1) p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, ticks, 0, true, false));
+                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, ticks, 0, true, false));
+                }
+                case "EARTH" -> { if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 0, true, false)); }
+                case "AIR" -> {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, ticks, 0, true, false));
+                    if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, 0, true, false));
+                }
+                case "DEMONIC" -> {
+                    if (t >= 1) p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, ticks, 0, true, false));
+                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, 0, true, false));
+                }
+                case "DIVINE" -> {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, 0, true, false));
+                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 0, true, false));
+                }
+            }
+        }
+    }
+
+    private void updateScoreboard(Player p) {
+        Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
+        org.bukkit.scoreboard.Objective objective = board.registerNewObjective("empyrean", "dummy",
+                net.kyori.adventure.text.Component.text("§6§lEMPYREAN"));
+        objective.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.SIDEBAR);
+        String[] lines = {"§7Element: §f" + title(element(p)), "§7Tier: §f" + tier(p),
+                "§7Lives: §f" + lives(p), "§8ListSMP"};
+        for (int i = 0; i < lines.length; i++) objective.getScore(lines[i]).setScore(lines.length - i);
+        p.setScoreboard(board);
+    }
+
+    private Material questMaterial(String el) {
+        return switch (el) {
+            case "FIRE" -> Material.BLAZE_POWDER;
+            case "WATER" -> Material.PRISMARINE_SHARD;
+            case "EARTH" -> Material.AMETHYST_SHARD;
+            case "AIR" -> Material.PHANTOM_MEMBRANE;
+            case "DEMONIC" -> Material.GHAST_TEAR;
+            default -> Material.GLOWSTONE_DUST;
+        };
+    }
+
+    private void showQuest(Player p) {
+        Material material = questMaterial(element(p));
+        int kills = p.getPersistentDataContainer().getOrDefault(questKillsKey, PersistentDataType.INTEGER, 0);
+        int neededKills = getConfig().getInt("quests.player-kills-required", 10);
+        int neededItems = getConfig().getInt("quests.materials-required", 64);
+        int held = 0;
+        for (ItemStack item : p.getInventory().getStorageContents()) if (item != null && item.getType() == material) held += item.getAmount();
+        message(p, "Tier 6 quest: player kills " + kills + "/" + neededKills + "; " + material + " " + held + "/" + neededItems + ".");
+        message(p, "Use /empyrean quest claim when both objectives are complete.");
+    }
+
+    private void claimQuest(Player p) {
+        if (tier(p) >= 6) { message(p, "You already have Tier 6."); return; }
+        String el = element(p);
+        Material material = questMaterial(el);
+        int neededKills = getConfig().getInt("quests.player-kills-required", 10);
+        int neededItems = getConfig().getInt("quests.materials-required", 64);
+        int kills = p.getPersistentDataContainer().getOrDefault(questKillsKey, PersistentDataType.INTEGER, 0);
+        int held = 0;
+        for (ItemStack item : p.getInventory().getStorageContents()) if (item != null && item.getType() == material) held += item.getAmount();
+        if (kills < neededKills || held < neededItems) { message(p, "Quest incomplete. Use /empyrean quest to check progress."); return; }
+        p.getInventory().removeItem(new ItemStack(material, neededItems));
+        p.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, 6);
+        p.getInventory().addItem(createBook(el, 6));
+        updateScoreboard(p);
+        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        message(p, "Tier 6 unlocked! Your Tier 6 book is quest-only and cannot upgrade anyone.");
     }
 
     @EventHandler public void onRespawn(PlayerRespawnEvent e) {
@@ -314,6 +421,10 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             sender.sendMessage("Usage: /lives [check <player>|set <player> <amount>|revive <player>]");
             return true;
         }
+        if (sender instanceof Player p && args.length >= 1 && args[0].equalsIgnoreCase("quest")) {
+            if (args.length > 1 && args[1].equalsIgnoreCase("claim")) claimQuest(p); else showQuest(p);
+            return true;
+        }
         if (!sender.hasPermission("empyrean.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig(); sender.sendMessage("Empyrean config reloaded."); return true;
@@ -329,7 +440,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             sender.sendMessage("Gave " + target.getName() + " a " + el + " Tier " + t + " book.");
             return true;
         }
-        sender.sendMessage("Usage: /empyrean give <player> <element> <tier> | /empyrean reload");
+        sender.sendMessage("Usage: /empyrean give <player> <element> <tier> | /empyrean quest [claim] | /empyrean reload");
         return true;
     }
 
