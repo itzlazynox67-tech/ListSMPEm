@@ -216,8 +216,19 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void rapidReload(Player p) {
         if (!ready(p, "rapid-reload", 20)) return;
-        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.HASTE, 100, 1, false, true, true));
+        ItemStack crossbow = p.getInventory().getItemInMainHand();
+        ItemMeta meta = crossbow.getItemMeta();
+        int previousLevel = meta.getEnchantLevel(Enchantment.QUICK_CHARGE);
+        meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
+        crossbow.setItemMeta(meta);
         p.sendMessage(ChatColor.YELLOW + "Rapid Reload activated.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!crossbow.hasItemMeta()) return;
+            ItemMeta restored = crossbow.getItemMeta();
+            restored.removeEnchant(Enchantment.QUICK_CHARGE);
+            if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
+            crossbow.setItemMeta(restored);
+        }, 100L);
     }
 
     @EventHandler public void onBowHit(ProjectileHitEvent e) {
