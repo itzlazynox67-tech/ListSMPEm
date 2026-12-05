@@ -6,14 +6,14 @@ A Paper plugin for a two-life PvP SMP.
 - Players start with two lives, shown as heart icons in the action bar rather than a numeric counter.
 - Each death removes one life; players become spectators after their final death.
 - Lives persist across restarts in `plugins/PvpLives/lives.yml`.
-- Weapon abilities:
-  - Sword: Blade Breaker, a short-range damaging slash.
-  - Axe: Frost Lock, briefly freezes the targeted player or mob.
-  - Special mace: Sky Dash, launches the holder in the direction they look.
-  - Trident: Tidal Crash, a water-themed damaging knockback wave.
-  - Bow: Explosive Shot, damages nearby entities on impact without breaking blocks.
-  - Crossbow: Rapid Reload, temporarily applies Quick Charge III.
-  - Shield: Last Stand, briefly grants invulnerability with a long cooldown.
+- Weapon abilities and controls:
+  - Sword: **Shift + right-click** fires three consecutive Blade Barrage slash waves that damage nearby targets. 12-second cooldown.
+  - Axe: **Hit a player with an axe** to apply Frost Lock, briefly freezing them. 24-second cooldown per attacker.
+  - Special mace: **Right-click** to Sky Dash in the direction you look. 8-second cooldown.
+  - Trident: **Shift + right-click** activates Tidal Crash, a water-themed damaging knockback wave. 18-second cooldown.
+  - Bow: **Right-click** to charge Explosive Shot, then fire an arrow. The next arrow impact damages nearby entities without breaking blocks. 25-second cooldown; charge expires after 8 seconds.
+  - Crossbow: **Right-click** activates Rapid Reload, temporarily applying Quick Charge III. 20-second cooldown.
+  - Shield: **Shift + right-click** activates Last Stand, briefly granting invulnerability. 50-second cooldown. Works in either hand.
 - Admin command `/pvpitems mace` gives an unbreakable mace with Density V and Wind Burst II.
 - Admin command `/pvpitems reset <player>` restores an online player's two lives.
 
@@ -21,4 +21,4 @@ A Paper plugin for a two-life PvP SMP.
 Run `gradle build` with Java 21. The jar is generated in `build/libs`.
 
 ## Notes
-This is an initial implementation. Test it on a staging server before using it on a live world. Cooldowns and ability values can be tuned after PvP playtesting.
+This is an initial implementation and has not yet been confirmed by a successful build or in-game test. Test it on a staging server before using it on a live world. Cooldowns and ability values can be tuned after PvP playtesting.
