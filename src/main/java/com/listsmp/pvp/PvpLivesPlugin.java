@@ -26,6 +26,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
+    private boolean livesSystemEnabled = true;
     private NamespacedKey dashMaceKey;
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
@@ -34,6 +35,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @Override public void onEnable() {
         saveDefaultConfig();
         lifeDisplayEnabled = getConfig().getBoolean("life-display-enabled", true);
+        livesSystemEnabled = getConfig().getBoolean("lives-system-enabled", true);
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
@@ -44,6 +46,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("pvpitems")).setExecutor(this);
         Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
+        Objects.requireNonNull(getCommand("lives")).setExecutor(this);
         refreshLifeHearts();
         new BukkitRunnable() {
             @Override public void run() {
@@ -63,6 +66,36 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> 2); }
+
+    private void setLives(Player target, int amount) {
+        int value = Math.max(0, amount);
+        lives.put(target.getUniqueId(), value);
+        if (livesSystemEnabled) {
+            if (value == 0) target.setGameMode(GameMode.SPECTATOR);
+            else if (target.getGameMode() == GameMode.SPECTATOR) target.setGameMode(GameMode.SURVIVAL);
+        }
+        saveLives();
+        if (lifeDisplayEnabled) updateLifeHearts(target);
+    }
+
+    private int randomLives() { return 1 + new Random().nextInt(5); }
+
+    private boolean isNpc(Entity entity) {
+        return entity.hasMetadata("NPC") && entity instanceof LivingEntity;
+    }
+
+    private int randomizeNpcs(Collection<World> worlds) {
+        int count = 0;
+        for (World world : worlds) {
+            for (Entity entity : world.getEntities()) {
+                if (!isNpc(entity)) continue;
+                lives.put(entity.getUniqueId(), randomLives());
+                count++;
+            }
+        }
+        saveLives();
+        return count;
+    }
     @EventHandler public void onLivesCommand(PlayerCommandPreprocessEvent e) {
         String[] parts = e.getMessage().trim().split("\\s+");
         if (parts.length != 3 || !parts[0].equalsIgnoreCase("/list")
@@ -116,11 +149,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         lives(p);
-        if (lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
+        if (livesSystemEnabled && lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
         if (lifeDisplayEnabled) updateLifeHearts(p);
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
+        if (!livesSystemEnabled) return;
         Player p = e.getEntity();
         lives.put(p.getUniqueId(), Math.max(0, lives(p) - 1));
         saveLives();
@@ -131,6 +165,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     @EventHandler public void onRespawn(PlayerRespawnEvent e) {
         Player p = e.getPlayer();
+        if (!livesSystemEnabled) return;
         if (lives(p) <= 0) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
         else Bukkit.getScheduler().runTaskLater(this, () -> {
             if (lifeDisplayEnabled) updateLifeHearts(p);
@@ -263,7 +298,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) p.setInvulnerable(false);
-        }, 30L);
+        }, 400L);
     }
 
     private boolean isWeapon(Material m) {
@@ -411,8 +446,94 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         arrow.remove();
     }
 
+    private boolean handleLivesCommand(Player sender, String[] args) {
+        if (args.length == 0) {
+            sender.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(sender) + " ❤"
+                    + ChatColor.GRAY + " | System: " + (livesSystemEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+            sender.sendMessage(ChatColor.YELLOW + "Use /lives <player> to check another player.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("off")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            livesSystemEnabled = false;
+            getConfig().set("lives-system-enabled", false);
+            saveConfig();
+            lifeDisplayEnabled = false;
+            getConfig().set("life-display-enabled", false);
+            saveConfig();
+            refreshLifeHearts();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (online.getGameMode() == GameMode.SPECTATOR && lives(online) <= 0) online.setGameMode(GameMode.SURVIVAL);
+            }
+            Bukkit.broadcastMessage(ChatColor.RED + "The lives system has been disabled. Saved life totals are preserved.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("on")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            livesSystemEnabled = true;
+            lifeDisplayEnabled = true;
+            getConfig().set("lives-system-enabled", true);
+            getConfig().set("life-display-enabled", true);
+            saveConfig();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (lives(online) <= 0) online.setGameMode(GameMode.SPECTATOR);
+            }
+            refreshLifeHearts();
+            Bukkit.broadcastMessage(ChatColor.GREEN + "The lives system has been enabled.");
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("randomnpcs")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            int count = randomizeNpcs(List.of(sender.getWorld()));
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs in this world (1–5).");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("randomallnpcs")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            int count = randomizeNpcs(Bukkit.getWorlds());
+            sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs across all loaded worlds (1–5).");
+            return true;
+        }
+                if (args.length == 2 && !args[0].equalsIgnoreCase("set")
+                && !args[0].equalsIgnoreCase("add") && !args[0].equalsIgnoreCase("remove")) {
+            Player target = Bukkit.getPlayerExact(args[0]);
+            if (target == null) sender.sendMessage(ChatColor.RED + "That player is not online.");
+            else sender.sendMessage(ChatColor.GOLD + target.getName() + "'s lives: " + ChatColor.RED + lives(target) + " ❤");
+            return true;
+        }
+        if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                || args[0].equalsIgnoreCase("remove"))) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage(ChatColor.RED + "That player is not online."); return true; }
+            int amount;
+            try { amount = Integer.parseInt(args[2]); }
+            catch (NumberFormatException ex) { sender.sendMessage(ChatColor.RED + "Amount must be a whole number."); return true; }
+            if (amount < 0 || amount > 1000) { sender.sendMessage(ChatColor.RED + "Amount must be between 0 and 1000."); return true; }
+            int next = args[0].equalsIgnoreCase("set") ? amount
+                    : args[0].equalsIgnoreCase("add") ? lives(target) + amount : Math.max(0, lives(target) - amount);
+            setLives(target, next);
+            sender.sendMessage(ChatColor.GREEN + "Updated " + target.getName() + "'s lives to " + next + ".");
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("random")) {
+            if (!sender.hasPermission("pvplives.admin")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage(ChatColor.RED + "That player is not online."); return true; }
+            int amount = randomLives();
+            setLives(target, amount);
+            sender.sendMessage(ChatColor.GREEN + "Set " + target.getName() + "'s lives to " + amount + ".");
+            return true;
+        }
+        sender.sendMessage(ChatColor.YELLOW + "Lives commands: /lives, /lives <player>, /lives set|add|remove <player> <amount>, /lives random <player>, /lives on|off, /lives randomnpcs, /lives randomallnpcs");
+        return true;
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
+        if (command.getName().equalsIgnoreCase("lives")) {
+            return handleLivesCommand(p, args);
+        }
         if (command.getName().equalsIgnoreCase("listsmp")) {
             if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("items"))) {
                 openWeaponMenu(p);
@@ -440,10 +561,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) { p.sendMessage(ChatColor.RED + "Player must be online."); return true; }
-            lives.put(target.getUniqueId(), 2);
-            target.setGameMode(GameMode.SURVIVAL);
-            saveLives();
-            showLives(target);
+            setLives(target, 2);
             p.sendMessage(ChatColor.GREEN + "Lives reset for " + target.getName() + ".");
             return true;
         }
