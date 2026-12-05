@@ -10,7 +10,10 @@ commands:
     permission: pvplives.admin
   listsmp:
     description: Open the ListSMP weapon ability menu.
-    usage: /listSMP items
+    usage: /listsmp [items] | /listsmp reset cooldown
+  lives:
+    description: View and manage player lives.
+    usage: /lives [player|set|add|remove|random|on|off|randomnpcs|randomallnpcs]
 permissions:
   pvplives.admin:
     description: Manage PvP Lives items and player lives.
