@@ -312,7 +312,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "VOIDBREAKER",
-                "BLADE BARRAGE", "3 slash waves  •  12s cooldown"));
+                "BLADE BARRAGE", "3 flying slash projectiles  •  12s cooldown"));
         menu.setItem(11, menuItem(Material.DIAMOND_AXE, "FROSTFANG",
                 "FROST LOCK", "Freezes targets for 10 seconds  •  24s cooldown"));
         menu.setItem(12, createDashMace());
@@ -448,23 +448,47 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             final int index = wave;
             Bukkit.getScheduler().runTaskLater(this, () -> {
                 if (!p.isOnline()) return;
-                float yawOffset = (index - 1) * 9.0f;
-                Vector direction = p.getLocation().getDirection().rotateAroundY(Math.toRadians(yawOffset)).normalize();
-                Location origin = p.getEyeLocation();
-                for (Entity entity : p.getNearbyEntities(8, 5, 8)) {
-                    if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
-                    Vector toward = target.getEyeLocation().toVector().subtract(origin.toVector());
-                    if (toward.length() <= 8 && direction.dot(toward.normalize()) >= .90) {
-                        target.damage(18.0, p);
-                        target.setVelocity(target.getVelocity().add(direction.clone().multiply(.22)));
+                float yawOffset = (index - 1) * 7.0f;
+                Vector direction = p.getEyeLocation().getDirection()
+                        .rotateAroundY(Math.toRadians(yawOffset)).normalize();
+                World world = p.getWorld();
+                Location start = p.getEyeLocation().clone();
+                Set<UUID> hitThisWave = new HashSet<>();
+
+                // Each slash travels forward as a visible projectile instead of appearing around targets.
+                new BukkitRunnable() {
+                    Location point = start.clone();
+                    double travelled = 0;
+
+                    @Override public void run() {
+                        if (!p.isOnline() || !p.getWorld().equals(world) || travelled >= 14.0) {
+                            cancel();
+                            return;
+                        }
+                        point.add(direction.clone().multiply(1.15));
+                        travelled += 1.15;
+
+                        world.spawnParticle(Particle.SWEEP_ATTACK, point, 2, .18, .18, .18, .01);
+                        world.spawnParticle(Particle.CRIT, point, 7, .22, .22, .22, .08);
+                        world.spawnParticle(Particle.END_ROD, point, 3, .16, .16, .16, .025);
+                        world.spawnParticle(Particle.CLOUD, point, 2, .12, .12, .12, .015);
+
+                        for (Entity entity : world.getNearbyEntities(point, .9, .9, .9)) {
+                            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
+                                    || hitThisWave.contains(target.getUniqueId())) continue;
+                            hitThisWave.add(target.getUniqueId());
+                            target.damage(18.0, p);
+                            target.setVelocity(target.getVelocity().add(direction.clone().multiply(.32)));
+                            world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
+                                    12, .3, .45, .3, .12);
+                            world.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, .8f, 1.5f);
+                        }
+                        if (travelled >= 14.0) cancel();
                     }
-                }
-                Location slash = origin.clone().add(direction.clone().multiply(3.0));
-                p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, slash, 4, .8, .5, .8, .02);
-                p.getWorld().spawnParticle(Particle.CRIT, slash, 18, .65, .4, .65, .12);
-                p.getWorld().spawnParticle(Particle.END_ROD, slash, 10, .55, .35, .55, .04);
-                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 1.25f + index * .18f);
-                p.getWorld().playSound(slash, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .55f, 1.7f + index * .15f);
+                }.runTaskTimer(this, 0L, 1L);
+
+                world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_SWEEP, .9f, 1.25f + index * .12f);
+                world.playSound(start, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .6f, 1.7f + index * .1f);
             }, wave * 3L);
         }
     }
