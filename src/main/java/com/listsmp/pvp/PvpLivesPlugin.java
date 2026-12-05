@@ -58,7 +58,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> 2); }
     @EventHandler public void onLivesCommand(PlayerCommandPreprocessEvent e) {
-        String[] parts = e.getMessage().trim().split("\\\\s+");
+        String[] parts = e.getMessage().trim().split("\\s+");
         if (parts.length != 3 || !parts[0].equalsIgnoreCase("/list")
                 || !parts[1].equalsIgnoreCase("lives") || !parts[2].equalsIgnoreCase("toggle")) return;
         e.setCancelled(true);
@@ -85,7 +85,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Player p = e.getPlayer();
         lives(p);
         if (lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
-        showLives(p);
+        if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
@@ -99,7 +99,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onRespawn(PlayerRespawnEvent e) {
         Player p = e.getPlayer();
         if (lives(p) <= 0) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
-        else Bukkit.getScheduler().runTaskLater(this, () -> showLives(p), 2L);
+        else Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
+        }, 2L);
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
