@@ -12,7 +12,7 @@ A Paper plugin for a two-life PvP SMP.
   - Special mace: Sky Dash, launches the holder in the direction they look.
   - Trident: Tidal Crash, a water-themed damaging knockback wave.
   - Bow: Explosive Shot, damages nearby entities on impact without breaking blocks.
-  - Crossbow: Rapid Reload, grants a short Haste effect.
+  - Crossbow: Rapid Reload, temporarily applies Quick Charge III.
   - Shield: Last Stand, briefly grants invulnerability with a long cooldown.
 - Admin command `/pvpitems mace` gives an unbreakable mace with Density V and Wind Burst II.
 - Admin command `/pvpitems reset <player>` restores an online player's two lives.
