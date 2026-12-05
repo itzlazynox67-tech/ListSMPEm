@@ -21,7 +21,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class PvpLivesPlugin extends JavaPlugin implements Listener, CommandExecutor {
+public final class PvpLivesPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
@@ -50,8 +50,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("pvpitems")).setExecutor(this);
+        Objects.requireNonNull(getCommand("pvpitems")).setTabCompleter(this);
         Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
+        Objects.requireNonNull(getCommand("listsmp")).setTabCompleter(this);
         Objects.requireNonNull(getCommand("lives")).setExecutor(this);
+        Objects.requireNonNull(getCommand("lives")).setTabCompleter(this);
         refreshLifeHearts();
         new BukkitRunnable() {
             @Override public void run() {
@@ -685,6 +688,43 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         sender.sendMessage(ChatColor.YELLOW + "Lives commands: /lives, /lives <player>, /lives set|add|remove <player> <amount>, /lives random <player>, /lives on|off, /lives randomnpcs, /lives randomallnpcs");
         return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("listsmp")) {
+            if (!sender.isOp()) return Collections.emptyList();
+            if (args.length == 1) return partialMatches(args[0], List.of("items", "lives", "reset"));
+            if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
+                return partialMatches(args[1], List.of("cooldown"));
+            return Collections.emptyList();
+        }
+        if (command.getName().equalsIgnoreCase("pvpitems")) {
+            if (!sender.hasPermission("pvplives.admin")) return Collections.emptyList();
+            if (args.length == 1) return partialMatches(args[0], List.of("mace", "reset"));
+            if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
+                return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            return Collections.emptyList();
+        }
+        if (command.getName().equalsIgnoreCase("lives")) {
+            if (args.length == 1) return partialMatches(args[0],
+                    List.of("on", "off", "randomnpcs", "randomallnpcs", "set", "add", "remove", "random"));
+            if (args.length == 2 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                    || args[0].equalsIgnoreCase("remove") || args[0].equalsIgnoreCase("random")))
+                return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
+                    || args[0].equalsIgnoreCase("remove")))
+                return partialMatches(args[2], List.of("0", "1", "2"));
+            return Collections.emptyList();
+        }
+        return Collections.emptyList();
+    }
+
+    private List<String> partialMatches(String token, Collection<String> choices) {
+        List<String> matches = new ArrayList<>();
+        StringUtil.copyPartialMatches(token, choices, matches);
+        Collections.sort(matches);
+        return matches;
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
