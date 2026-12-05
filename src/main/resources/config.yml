@@ -1,4 +1,7 @@
-# PvP Lives configuration
-# This initial version uses two lives per player.
+# ListSMP PvP Lives settings.
+# Players start with this many lives; the plugin enforces a maximum of 2.
 starting-lives: 2
-# Item labels and menu contents are configured in PvpLivesPlugin.java.
+# Set false to disable life loss and elimination handling.
+lives-system-enabled: true
+# Set false to hide the hearts displayed below player names.
+life-display-enabled: true
