@@ -1,0 +1,21 @@
+# Join roll is performed only once per player. Tier 6 is quest-only.
+join-chances:
+  none: 70.0
+  tier-1: 15.0
+  tier-2: 8.0
+  tier-3: 4.0
+  tier-4: 2.9
+  tier-5: 0.1
+
+lives:
+  starting: 2
+  maximum: 2
+  eliminated-mode: SPECTATOR
+
+cooldowns:
+  ability-1: 8
+  ability-2: 18
+  ability-3: 35
+
+# Books can be upgraded by a book of any element; the player's element never changes.
+# Tier 6 cannot be applied with a book and must be granted by an element quest.
