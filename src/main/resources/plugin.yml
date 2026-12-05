@@ -8,6 +8,9 @@ commands:
     description: Give the special mace or reset a player's lives.
     usage: /pvpitems mace | /pvpitems reset <player>
     permission: pvplives.admin
+  listsmp:
+    description: Open the ListSMP weapon ability menu.
+    usage: /listSMP items
 permissions:
   pvplives.admin:
     description: Manage PvP Lives items and player lives.
