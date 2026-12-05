@@ -226,7 +226,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
-                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst II",
+                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III, Breach IV",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         mace.setItemMeta(meta);
@@ -722,7 +722,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (args.length == 1 && args[0].equalsIgnoreCase("mace")) {
             ItemStack mace = createDashMace();
             p.getInventory().addItem(mace);
-            p.sendMessage(ChatColor.GREEN + "Dash mace given.");
+            p.sendMessage(ChatColor.GREEN + "TEMPEST given.");
             return true;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
