@@ -252,7 +252,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
                 meta.addEnchant(Enchantment.LOOTING, 3, true);
                 meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
-                meta.addEnchant(Enchantment.KNOCKBACK, 2, true);
+                meta.addEnchant(Enchantment.KNOCKBACK, 1, true);
                 meta.addEnchant(Enchantment.UNBREAKING, 3, true);
                 meta.addEnchant(Enchantment.MENDING, 1, true);
             }
@@ -262,6 +262,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
                 meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
                 meta.addEnchant(Enchantment.LOOTING, 3, true);
+                meta.addEnchant(Enchantment.KNOCKBACK, 1, true);
                 meta.addEnchant(Enchantment.UNBREAKING, 3, true);
                 meta.addEnchant(Enchantment.MENDING, 1, true);
                 // Match netherite sword swing speed while retaining native axe hit damage
@@ -289,6 +290,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case CROSSBOW -> {
                 meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
                 meta.addEnchant(Enchantment.MULTISHOT, 1, true);
+                meta.addEnchant(Enchantment.INFINITY, 1, true);
                 meta.addEnchant(Enchantment.UNBREAKING, 3, true);
                 meta.addEnchant(Enchantment.MENDING, 1, true);
             }
@@ -683,7 +685,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         cancel();
                         return;
                     }
-                    consumeArrow(player, arrowSlot);
+                    if (!current.containsEnchantment(Enchantment.INFINITY)) consumeArrow(player, arrowSlot);
                     Arrow shot = player.launchProjectile(Arrow.class);
                     shot.setVelocity(player.getEyeLocation().getDirection().normalize().multiply(3.6));
                     shot.setDamage(4.0);
