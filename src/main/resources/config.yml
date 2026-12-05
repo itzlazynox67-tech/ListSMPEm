@@ -1,5 +1,4 @@
 # PvP Lives configuration
 # This initial version uses two lives per player.
 starting-lives: 2
-# Weapon ability cooldowns and effects are currently set in PvpLivesPlugin.java.
-# Explosive Shot damages entities only and never damages blocks.
+# Item labels and menu contents are configured in PvpLivesPlugin.java.
