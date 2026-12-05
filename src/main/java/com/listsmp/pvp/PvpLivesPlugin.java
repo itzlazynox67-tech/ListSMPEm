@@ -149,7 +149,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         lives(p);
-        if (livesSystemEnabled && lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
+        if (livesSystemEnabled && lives(p) <= 0) {
+            if (p.isOp()) p.setGameMode(GameMode.SPECTATOR);
+            else Bukkit.getScheduler().runTask(this, () -> {
+                if (p.isOnline()) p.kickPlayer(ChatColor.RED + "You have been eliminated.");
+            });
+        }
         if (lifeDisplayEnabled) updateLifeHearts(p);
     }
 
@@ -160,6 +165,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         saveLives();
         Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
         if (lives(p) == 0) {
+            e.setDeathMessage(null);
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 1.0f, 1.0f);
             p.sendMessage(ChatColor.RED + "You have been eliminated.");
             if (p.isOp()) {
