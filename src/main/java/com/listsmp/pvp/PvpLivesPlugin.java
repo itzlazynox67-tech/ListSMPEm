@@ -249,8 +249,19 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case DIAMOND_AXE, NETHERITE_AXE -> {
                 meta.addEnchant(Enchantment.SHARPNESS, 5, true);
                 meta.addEnchant(Enchantment.EFFICIENCY, 5, true);
+                meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
+                meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
+                meta.addEnchant(Enchantment.LOOTING, 3, true);
                 meta.addEnchant(Enchantment.UNBREAKING, 3, true);
                 meta.addEnchant(Enchantment.MENDING, 1, true);
+                // Match netherite sword swing speed while retaining native axe hit damage
+                // and vanilla shield disabling.
+                meta.addAttributeModifier(org.bukkit.attribute.Attribute.ATTACK_SPEED,
+                        new org.bukkit.attribute.AttributeModifier(
+                                new NamespacedKey(this, "doomcleaver_sword_speed"),
+                                0.7,
+                                org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,
+                                org.bukkit.inventory.EquipmentSlotGroup.MAINHAND));
             }
             case TRIDENT -> {
                 meta.addEnchant(Enchantment.RIPTIDE, 3, true);
@@ -320,7 +331,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
                 "VOID SLASH", "One enormous crescent slash  •  Sneak + right-click  •  12s cooldown"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
-                "RENDING CLEAVE", "Sword-and-axe hybrid cleave  •  Sneak + right-click  •  10s cooldown  •  Stuns shields on normal axe hits"));
+                "SWORD + AXE HYBRID", "Sword-speed attacks and sweeping damage  •  Keeps axe damage and shield-stunning  •  No active ability"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
                 "TIDAL CRASH", "Water shockwave and knockback  •  18s cooldown"));
@@ -392,9 +403,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
                 if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
-            }
-            case DIAMOND_AXE, NETHERITE_AXE, IRON_AXE, GOLDEN_AXE, STONE_AXE, WOODEN_AXE -> {
-                if (p.isSneaking() && hasWeaponName(item, "DOOMCLEAVER")) doomCleave(p);
             }
             case MACE -> skyDash(p, item);
             case TRIDENT -> {
@@ -494,32 +502,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, .65f);
         world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, .7f);
-    }
-
-    private void doomCleave(Player p) {
-        if (!ready(p, "doomcleaver-cleave", 10)) return;
-        p.sendMessage(ChatColor.DARK_RED + "✦ DOOMCLEAVER: " + ChatColor.RED + "RENDING CLEAVE!");
-        World world = p.getWorld();
-        Vector forward = p.getEyeLocation().getDirection().normalize();
-        Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
-        Location center = p.getLocation().add(0, 1, 0).add(forward.clone().multiply(2.4));
-        for (int step = -8; step <= 8; step++) {
-            double angle = Math.toRadians(step * 7.0);
-            Location point = center.clone().add(right.clone().multiply(Math.sin(angle) * 3.1))
-                    .add(forward.clone().multiply(Math.cos(angle) * 1.5));
-            world.spawnParticle(Particle.SWEEP_ATTACK, point, 3, .18, .25, .18, .01);
-            world.spawnParticle(Particle.CRIT, point, 5, .2, .3, .2, .06);
-            world.spawnParticle(Particle.SMOKE, point, 2, .12, .16, .12, .01);
-        }
-        for (Entity entity : world.getNearbyEntities(p.getLocation(), 6, 4, 6)) {
-            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
-            Vector toward = target.getLocation().toVector().subtract(p.getLocation().toVector());
-            if (toward.length() > 6 || toward.length() < .1 || forward.dot(toward.normalize()) < .15) continue;
-            target.damage(14.0, p);
-            target.setVelocity(target.getVelocity().add(forward.clone().multiply(.35)).setY(.12));
-        }
-        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.5f, .55f);
-        world.playSound(p.getLocation(), Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, .8f, .75f);
     }
 
     private void skyDash(Player p, ItemStack item) {
