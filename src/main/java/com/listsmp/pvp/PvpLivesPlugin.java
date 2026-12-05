@@ -494,8 +494,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             sender.sendMessage(ChatColor.GREEN + "Randomized lives for " + count + " loaded NPCs across all loaded worlds (1–5).");
             return true;
         }
-                if (args.length == 2 && !args[0].equalsIgnoreCase("set")
-                && !args[0].equalsIgnoreCase("add") && !args[0].equalsIgnoreCase("remove")) {
+                if (args.length == 1) {
             Player target = Bukkit.getPlayerExact(args[0]);
             if (target == null) sender.sendMessage(ChatColor.RED + "That player is not online.");
             else sender.sendMessage(ChatColor.GOLD + target.getName() + "'s lives: " + ChatColor.RED + lives(target) + " ❤");
