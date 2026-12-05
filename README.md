@@ -14,7 +14,8 @@ A Paper plugin for a two-life PvP SMP.
   - Bow: **Right-click** to charge Explosive Shot, then fire an arrow. The next arrow impact damages nearby entities without breaking blocks, with a fiery impact burst. 25-second cooldown; charge expires after 8 seconds.
   - Crossbow: **Right-click** activates Rapid Reload, temporarily applying Quick Charge III with an enchantment shimmer and crossbow sound. 20-second cooldown.
   - Shield: **Shift + right-click** activates Last Stand, briefly granting invulnerability with a totem-like burst and bright particles. 50-second cooldown. Works in either hand.
-- Player command `/list lives toggle` switches the life-heart action-bar display **globally** on or off for every player. The setting is saved in the plugin config and persists across restarts.
+- Player command `/list lives toggle` switches the below-nametag heart display **globally** ON or OFF for every player. The setting is saved in the plugin config and persists across restarts.
+- Public command `/listSMP items` opens a weapon menu. Clicking a weapon gives it to the player; each menu item describes its ability and activation.
 - Admin command `/pvpitems mace` gives an unbreakable mace with Density V and Wind Burst II.
 - Admin command `/pvpitems reset <player>` restores an online player's two lives.
 
