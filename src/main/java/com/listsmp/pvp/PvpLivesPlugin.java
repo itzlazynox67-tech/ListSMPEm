@@ -223,7 +223,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.MENDING, 1, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
-        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "Sky Dash Mace" + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
                 ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst II",
@@ -328,7 +328,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
                 "RAPID RELOAD", "Quick Charge III for 20 minutes"));
-        menu.setItem(16, menuItem(Material.SHIELD, "AEGIS",
+        menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
                 "LAST STAND", "Temporary invulnerability  •  No cooldown"));
         player.openInventory(menu);
     }
