@@ -29,6 +29,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private boolean livesSystemEnabled = true;
     private int startingLives = 2;
     private NamespacedKey dashMaceKey;
+    private NamespacedKey customMenuItemKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
@@ -40,6 +41,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         livesSystemEnabled = getConfig().getBoolean("lives-system-enabled", true);
         startingLives = Math.max(1, Math.min(2, getConfig().getInt("starting-lives", 2)));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
+        customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
         for (String id : livesData.getKeys(false)) {
@@ -153,6 +155,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         lives(p);
+        saveLives();
         if (livesSystemEnabled && lives(p) <= 0) {
             if (p.isOp()) p.setGameMode(GameMode.SPECTATOR);
             else Bukkit.getScheduler().runTask(this, () -> {
@@ -200,6 +203,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + name + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ " + ChatColor.WHITE + ability,
                 ChatColor.GRAY + details,
@@ -218,6 +222,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.UNBREAKING, 3, true);
         meta.addEnchant(Enchantment.MENDING, 1, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
+        meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "Sky Dash Mace" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
@@ -312,9 +317,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
-        menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "VOIDBREAKER",
+        menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
                 "BLADE BARRAGE", "3 flying slash projectiles  •  12s cooldown"));
-        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "DOOMCLEAVER",
+        menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
                 "STANDARD AXE", "No custom ability"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
@@ -337,8 +342,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (clicked == null || clicked.getType() == Material.AIR) return;
         ItemStack reward;
         switch (clicked.getType()) {
-            case DIAMOND_SWORD -> reward = new ItemStack(Material.DIAMOND_SWORD);
-            case DIAMOND_AXE -> reward = new ItemStack(Material.DIAMOND_AXE);
+            case NETHERITE_SWORD -> reward = new ItemStack(Material.NETHERITE_SWORD);
+            case NETHERITE_AXE -> reward = new ItemStack(Material.NETHERITE_AXE);
             case MACE -> reward = createDashMace();
             case TRIDENT -> reward = new ItemStack(Material.TRIDENT);
             case BOW -> reward = new ItemStack(Material.BOW);
@@ -348,6 +353,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         applyMaxEnchants(reward);
         ItemMeta rewardMeta = reward.getItemMeta();
+        rewardMeta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         if (clicked.getType() != Material.MACE) {
             ItemMeta menuMeta = clicked.getItemMeta();
             if (menuMeta != null && menuMeta.hasDisplayName()) rewardMeta.setDisplayName(menuMeta.getDisplayName());
