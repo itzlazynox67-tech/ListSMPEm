@@ -25,6 +25,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
+    private final Set<UUID> frozenPlayers = ConcurrentHashMap.newKeySet();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private NamespacedKey dashMaceKey;
@@ -209,7 +210,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemMeta meta = mace.getItemMeta();
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.DENSITY, 5, true);
-        meta.addEnchant(Enchantment.WIND_BURST, 2, true);
+        meta.addEnchant(Enchantment.WIND_BURST, 3, true);
+        meta.addEnchant(Enchantment.BREACH, 4, true);
+        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+        meta.addEnchant(Enchantment.MENDING, 1, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "Sky Dash Mace" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
@@ -219,6 +223,53 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         mace.setItemMeta(meta);
         return mace;
+    }
+
+    private void applyMaxEnchants(ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+        switch (item.getType()) {
+            case DIAMOND_SWORD, NETHERITE_SWORD -> {
+                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
+                meta.addEnchant(Enchantment.LOOTING, 3, true);
+                meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
+                meta.addEnchant(Enchantment.KNOCKBACK, 2, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case DIAMOND_AXE, NETHERITE_AXE -> {
+                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.EFFICIENCY, 5, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case TRIDENT -> {
+                meta.addEnchant(Enchantment.RIPTIDE, 3, true);
+                meta.addEnchant(Enchantment.IMPALING, 5, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case BOW -> {
+                meta.addEnchant(Enchantment.POWER, 5, true);
+                meta.addEnchant(Enchantment.PUNCH, 2, true);
+                meta.addEnchant(Enchantment.FLAME, 1, true);
+                meta.addEnchant(Enchantment.INFINITY, 1, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+            }
+            case CROSSBOW -> {
+                meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
+                meta.addEnchant(Enchantment.MULTISHOT, 1, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            case SHIELD -> {
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
+            default -> { }
+        }
+        item.setItemMeta(meta);
     }
 
     private void openWeaponMenu(Player player) {
@@ -233,7 +284,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
-                "RAPID RELOAD", "Temporary Quick Charge III  •  No cooldown"));
+                "RAPID RELOAD", "Quick Charge III for 20 minutes"));
         menu.setItem(16, menuItem(Material.SHIELD, "AEGIS",
                 "LAST STAND", "Temporary invulnerability  •  No cooldown"));
         player.openInventory(menu);
@@ -257,6 +308,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case SHIELD -> reward = new ItemStack(Material.SHIELD);
             default -> { return; }
         }
+        applyMaxEnchants(reward);
         ItemMeta rewardMeta = reward.getItemMeta();
         if (clicked.getType() != Material.MACE) {
             ItemMeta menuMeta = clicked.getItemMeta();
@@ -292,14 +344,17 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             return;
         }
-        if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW) e.setCancelled(true);
+        if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW && type != Material.TRIDENT) e.setCancelled(true);
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
                 if (p.isSneaking()) bladeBreak(p);
             }
             case MACE -> skyDash(p, item);
             case TRIDENT -> {
-                if (p.isSneaking()) tidalCrash(p);
+                if (p.isSneaking()) {
+                    e.setCancelled(true);
+                    tidalCrash(p);
+                }
             }
             case BOW -> {
                 bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
@@ -428,7 +483,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             restored.removeEnchant(Enchantment.QUICK_CHARGE);
             if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
             crossbow.setItemMeta(restored);
-        }, 100L);
+        }, 20L * 60L * 20L);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -438,12 +493,27 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!held.name().endsWith("_AXE")) return;
         if (!ready(attacker, "frost-lock", 24)) return;
         e.setDamage(e.getDamage() + 18.0);
-        target.setFreezeTicks(200);
+        frozenPlayers.add(target.getUniqueId());
         target.setVelocity(new Vector(0, 0, 0));
+        Bukkit.getScheduler().runTaskLater(this, () -> frozenPlayers.remove(target.getUniqueId()), 200L);
         target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 32, .45, .7, .45, .03);
         target.getWorld().spawnParticle(Particle.CLOUD, target.getLocation().add(0, .8, 0), 12, .35, .45, .35, .02);
         target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, .7f, 1.8f);
         attacker.sendMessage(ChatColor.AQUA + "Frost Lock applied!");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onFrozenMove(PlayerMoveEvent e) {
+        if (!frozenPlayers.contains(e.getPlayer().getUniqueId()) || e.getTo() == null) return;
+        Location from = e.getFrom();
+        Location to = e.getTo();
+        if (from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ()) {
+            e.setTo(from);
+        }
+    }
+
+    @EventHandler public void onPlayerQuit(PlayerQuitEvent e) {
+        frozenPlayers.remove(e.getPlayer().getUniqueId());
     }
 
     @EventHandler public void onBowHit(ProjectileHitEvent e) {
