@@ -25,7 +25,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
-    private final Set<UUID> frozenPlayers = ConcurrentHashMap.newKeySet();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private NamespacedKey dashMaceKey;
@@ -313,8 +312,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.DIAMOND_SWORD, "VOIDBREAKER",
                 "BLADE BARRAGE", "3 flying slash projectiles  •  12s cooldown"));
-        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "FROSTFANG",
-                "FROST LOCK", "Freezes targets for 10 seconds  •  24s cooldown"));
+        menu.setItem(11, menuItem(Material.DIAMOND_AXE, "DOOMCLEAVER",
+                "STANDARD AXE", "No custom ability"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
                 "TIDAL CRASH", "Water shockwave and knockback  •  18s cooldown"));
@@ -571,36 +570,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (previousLevel > 0) restored.addEnchant(Enchantment.QUICK_CHARGE, previousLevel, true);
             crossbow.setItemMeta(restored);
         }, 20L * 60L * 20L);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onAxeHit(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof Player target) || !(e.getDamager() instanceof Player attacker)) return;
-        Material held = attacker.getInventory().getItemInMainHand().getType();
-        if (!held.name().endsWith("_AXE")) return;
-        if (!ready(attacker, "frost-lock", 24)) return;
-        e.setDamage(e.getDamage() + 18.0);
-        frozenPlayers.add(target.getUniqueId());
-        target.setVelocity(new Vector(0, 0, 0));
-        Bukkit.getScheduler().runTaskLater(this, () -> frozenPlayers.remove(target.getUniqueId()), 200L);
-        target.getWorld().spawnParticle(Particle.SNOWFLAKE, target.getLocation().add(0, 1, 0), 32, .45, .7, .45, .03);
-        target.getWorld().spawnParticle(Particle.CLOUD, target.getLocation().add(0, .8, 0), 12, .35, .45, .35, .02);
-        target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, .7f, 1.8f);
-        attacker.sendMessage(ChatColor.AQUA + "Frost Lock applied!");
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onFrozenMove(PlayerMoveEvent e) {
-        if (!frozenPlayers.contains(e.getPlayer().getUniqueId()) || e.getTo() == null) return;
-        Location from = e.getFrom();
-        Location to = e.getTo();
-        if (from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ()) {
-            e.setTo(from);
-        }
-    }
-
-    @EventHandler public void onPlayerQuit(PlayerQuitEvent e) {
-        frozenPlayers.remove(e.getPlayer().getUniqueId());
     }
 
     @EventHandler public void onBowHit(ProjectileHitEvent e) {
