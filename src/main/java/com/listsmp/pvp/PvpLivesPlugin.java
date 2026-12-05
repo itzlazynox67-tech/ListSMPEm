@@ -23,13 +23,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
-    private final Set<UUID> hiddenLifeDisplays = ConcurrentHashMap.newKeySet();
+    private boolean lifeDisplayEnabled = true;
     private NamespacedKey dashMaceKey;
     private File livesFile;
     private org.bukkit.configuration.file.YamlConfiguration livesData;
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        lifeDisplayEnabled = getConfig().getBoolean("life-display-enabled", true);
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
@@ -42,7 +43,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         new BukkitRunnable() {
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
+                    if (lifeDisplayEnabled) showLives(p);
                 }
             }
         }.runTaskTimer(this, 1L, 20L);
@@ -63,14 +64,19 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 || !parts[1].equalsIgnoreCase("lives") || !parts[2].equalsIgnoreCase("toggle")) return;
         e.setCancelled(true);
         Player p = e.getPlayer();
-        UUID id = p.getUniqueId();
-        if (hiddenLifeDisplays.remove(id)) {
-            p.sendMessage(ChatColor.GREEN + "Life display enabled.");
-            showLives(p);
+        lifeDisplayEnabled = !lifeDisplayEnabled;
+        getConfig().set("life-display-enabled", lifeDisplayEnabled);
+        saveConfig();
+        if (lifeDisplayEnabled) {
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                showLives(online);
+                online.sendMessage(ChatColor.GREEN + "The global life-heart display has been enabled.");
+            }
         } else {
-            hiddenLifeDisplays.add(id);
-            p.sendActionBar(" ");
-            p.sendMessage(ChatColor.YELLOW + "Life display disabled. Use /list lives toggle to show it again.");
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                online.sendActionBar(" ");
+                online.sendMessage(ChatColor.YELLOW + "The global life-heart display has been disabled.");
+            }
         }
     }
 
@@ -85,7 +91,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Player p = e.getPlayer();
         lives(p);
         if (lives(p) <= 0) p.setGameMode(GameMode.SPECTATOR);
-        if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
+        if (lifeDisplayEnabled) showLives(p);
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
@@ -100,7 +106,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Player p = e.getPlayer();
         if (lives(p) <= 0) Bukkit.getScheduler().runTask(this, () -> p.setGameMode(GameMode.SPECTATOR));
         else Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
+            if (lifeDisplayEnabled) showLives(p);
         }, 2L);
     }
 
