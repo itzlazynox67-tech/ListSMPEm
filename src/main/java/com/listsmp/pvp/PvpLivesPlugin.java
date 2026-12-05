@@ -177,6 +177,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onWeaponMenuClick(InventoryClickEvent e) {
         if (!WEAPON_MENU_TITLE.equals(e.getView().getTitle())) return;
         e.setCancelled(true);
+        if (e.getRawSlot() < 0 || e.getRawSlot() >= e.getView().getTopInventory().getSize()) return;
         if (!(e.getWhoClicked() instanceof Player player)) return;
         ItemStack clicked = e.getCurrentItem();
         if (clicked == null || clicked.getType() == Material.AIR) return;
