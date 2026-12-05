@@ -104,7 +104,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + title(element) + " " + roman(tier) + " Book");
         meta.setLore(List.of(ChatColor.GRAY + "Empyrean element book", ChatColor.GRAY + "Tier: " + tier,
-                ChatColor.DARK_PURPLE + "Use to upgrade your own tier. Element does not change."));
+                ChatColor.DARK_PURPLE + "Use at an enchanting table to unlock or upgrade this element."));
         meta.getPersistentDataContainer().set(bookKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(elementKey, PersistentDataType.STRING, element);
         meta.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, tier);
@@ -127,10 +127,11 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             e.setCancelled(true);
             ItemMeta meta = held.getItemMeta();
             int bookTier = meta.getPersistentDataContainer().getOrDefault(tierKey, PersistentDataType.INTEGER, 0);
-            
-            if (bookTier <= tier(p)) { message(p, "That book cannot upgrade your current tier."); return; }
-            p.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, bookTier);
             String bookElement = meta.getPersistentDataContainer().getOrDefault(elementKey, PersistentDataType.STRING, element(p));
+            if (bookTier < tier(p) || (bookTier == tier(p) && bookElement.equals(element(p)))) {
+                message(p, "That book cannot upgrade or change your current Empyrean."); return;
+            }
+            p.getPersistentDataContainer().set(tierKey, PersistentDataType.INTEGER, bookTier);
             p.getPersistentDataContainer().set(elementKey, PersistentDataType.STRING, bookElement);
             held.setAmount(held.getAmount() - 1);
             message(p, "Your Empyrean is now " + title(element(p)) + " Tier " + bookTier + ".");
@@ -374,6 +375,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             String el = element(p);
             int t = tier(p);
             int ticks = 45;
+            if (t < 1) continue;
             switch (el) {
                 case "FIRE" -> p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, ticks, 0, true, false));
                 case "WATER" -> {
