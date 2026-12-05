@@ -23,6 +23,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> lives = new HashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
+    private final Set<UUID> hiddenLifeDisplays = ConcurrentHashMap.newKeySet();
     private NamespacedKey dashMaceKey;
     private File livesFile;
     private org.bukkit.configuration.file.YamlConfiguration livesData;
@@ -40,7 +41,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Objects.requireNonNull(getCommand("pvpitems")).setExecutor(this);
         new BukkitRunnable() {
             @Override public void run() {
-                for (Player p : Bukkit.getOnlinePlayers()) showLives(p);
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (!hiddenLifeDisplays.contains(p.getUniqueId())) showLives(p);
+                }
             }
         }.runTaskTimer(this, 1L, 20L);
         getLogger().info("PvP Lives enabled.");
@@ -54,6 +57,23 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private int lives(Player p) { return lives.computeIfAbsent(p.getUniqueId(), id -> 2); }
+    @EventHandler public void onLivesCommand(PlayerCommandPreprocessEvent e) {
+        String[] parts = e.getMessage().trim().split("\\\\s+");
+        if (parts.length != 3 || !parts[0].equalsIgnoreCase("/list")
+                || !parts[1].equalsIgnoreCase("lives") || !parts[2].equalsIgnoreCase("toggle")) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        UUID id = p.getUniqueId();
+        if (hiddenLifeDisplays.remove(id)) {
+            p.sendMessage(ChatColor.GREEN + "Life display enabled.");
+            showLives(p);
+        } else {
+            hiddenLifeDisplays.add(id);
+            p.sendActionBar(" ");
+            p.sendMessage(ChatColor.YELLOW + "Life display disabled. Use /list lives toggle to show it again.");
+        }
+    }
+
     private void showLives(Player p) {
         int remaining = lives(p);
         String hearts = (remaining >= 1 ? ChatColor.RED + "❤" : ChatColor.DARK_GRAY + "❤")
