@@ -391,7 +391,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (isWeapon(type) && type != Material.BOW && type != Material.CROSSBOW && type != Material.TRIDENT) e.setCancelled(true);
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
-                if (p.isSneaking()) bladeBreak(p);
+                if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
+            }
+            case DIAMOND_AXE, NETHERITE_AXE, IRON_AXE, GOLDEN_AXE, STONE_AXE, WOODEN_AXE -> {
+                if (p.isSneaking() && hasWeaponName(item, "DOOMCLEAVER")) doomCleave(p);
             }
             case MACE -> skyDash(p, item);
             case TRIDENT -> {
