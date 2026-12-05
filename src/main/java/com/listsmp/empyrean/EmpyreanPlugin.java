@@ -330,17 +330,18 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player p)) return;
         String el = element(p);
-        if (el.equals("FIRE") && e.getCause() == EntityDamageEvent.DamageCause.FIRE ||
-            el.equals("FIRE") && e.getCause() == EntityDamageEvent.DamageCause.FIRE_TICK ||
-            el.equals("FIRE") && e.getCause() == EntityDamageEvent.DamageCause.LAVA) e.setDamage(e.getDamage() * .65);
-        if (el.equals("AIR") && e.getCause() == EntityDamageEvent.DamageCause.FALL) e.setDamage(e.getDamage() * .45);
-        if (el.equals("EARTH") && tier(p) >= 3 && e.getCause() == EntityDamageEvent.DamageCause.FALL) e.setDamage(e.getDamage() * .5);
-        if (el.equals("WATER") && p.isInWater()) e.setDamage(e.getDamage() * .9);
+        if (el.equals("FIRE") && (e.getCause() == EntityDamageEvent.DamageCause.FIRE || e.getCause() == EntityDamageEvent.DamageCause.FIRE_TICK || e.getCause() == EntityDamageEvent.DamageCause.LAVA))
+            e.setDamage(e.getDamage() * Math.max(.25, .9 - tier(p) * .1));
+        if ((el.equals("WIND") || el.equals("SHADOW")) && e.getCause() == EntityDamageEvent.DamageCause.FALL)
+            e.setDamage(e.getDamage() * Math.max(.15, .8 - tier(p) * .1));
+        if (el.equals("EARTH") && e.getCause() == EntityDamageEvent.DamageCause.FALL)
+            e.setDamage(e.getDamage() * Math.max(.2, .85 - tier(p) * .1));
+        if (el.equals("WATER") && p.isInWater()) e.setDamage(e.getDamage() * Math.max(.5, .95 - tier(p) * .05));
     }
 
     @EventHandler public void onCombust(EntityDamageByEntityEvent e) {
-        if (e.getEntity() instanceof Player p && element(p).equals("DEMONIC") && tier(p) >= 2 && e.getDamager() instanceof LivingEntity)
-            ((LivingEntity)e.getDamager()).addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 40, 0));
+        if (e.getEntity() instanceof Player p && element(p).equals("BLOOD") && tier(p) >= 2 && e.getDamager() instanceof LivingEntity)
+            ((LivingEntity)e.getDamager()).addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 30 + tier(p) * 8, 0));
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent e) {
@@ -374,23 +375,35 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             int t = tier(p);
             int ticks = 45;
             switch (el) {
-                case "FIRE" -> { if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, ticks, 0, true, false)); }
+                case "FIRE" -> p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, ticks, 0, true, false));
                 case "WATER" -> {
-                    if (t >= 1) p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, ticks, 0, true, false));
-                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, ticks, 0, true, false));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, ticks, Math.min(2, Math.max(0, (t - 1) / 2)), true, false));
+                    if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, ticks, 0, true, false));
                 }
-                case "EARTH" -> { if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 0, true, false)); }
-                case "AIR" -> {
+                case "EARTH" -> p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, Math.min(1, Math.max(0, (t - 1) / 2)), true, false));
+                case "WIND" -> {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, ticks, 0, true, false));
-                    if (t >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, 0, true, false));
+                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, Math.min(1, (t - 3) / 2), true, false));
                 }
-                case "DEMONIC" -> {
-                    if (t >= 1) p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, ticks, 0, true, false));
-                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, 0, true, false));
+                case "LIGHTNING" -> p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, Math.min(2, Math.max(0, (t - 1) / 2)), true, false));
+                case "SHADOW" -> p.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, ticks, 0, true, false));
+                case "LIGHT" -> {
+                    long time = p.getWorld().getTime();
+                    if (time < 12300 && p.getLocation().getBlock().getLightFromSky() > 0)
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, Math.min(1, Math.max(0, (t - 1) / 3)), true, false));
                 }
-                case "DIVINE" -> {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, 0, true, false));
-                    if (t >= 3) p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 0, true, false));
+                case "ICE" -> p.setFreezeTicks(0);
+                case "NATURE" -> {
+                    Material ground = p.getLocation().subtract(0, 1, 0).getBlock().getType();
+                    if (ground == Material.GRASS_BLOCK || ground == Material.MOSS_BLOCK || ground == Material.MOSS_CARPET ||
+                        ground == Material.DIRT || ground == Material.ROOTED_DIRT || ground == Material.MYCELIUM ||
+                        ground == Material.PODZOL || ground.name().endsWith("_LEAVES"))
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, Math.min(1, Math.max(0, (t - 1) / 3)), true, false));
+                }
+                case "BLOOD" -> {
+                    double max = Objects.requireNonNull(p.getAttribute(Attribute.MAX_HEALTH)).getValue();
+                    if (p.getHealth() <= max * Math.max(.25, .5 - t * .025))
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, Math.min(1, Math.max(0, (t - 1) / 3)), true, false));
                 }
             }
         }
@@ -460,13 +473,23 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
         });
     }
 
+    @EventHandler public void onWindDoubleJump(PlayerToggleFlightEvent e) {
+        Player p = e.getPlayer();
+        if (!element(p).equals("WIND") || tier(p) < 1 || !e.isFlying()) return;
+        e.setCancelled(true);
+        p.setFlying(false);
+        p.setAllowFlight(false);
+        p.setFallDistance(0);
+        p.setVelocity(p.getVelocity().setY(.48 + tier(p) * .09));
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 18 + tier(p) * 5, .45, .25, .45, .04);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PHANTOM_FLAP, .7f, 1.4f);
+    }
+
     @EventHandler public void onMove(PlayerMoveEvent e) {
         if (e.getTo() == null || e.getFrom().getBlockX() == e.getTo().getBlockX() &&
                 e.getFrom().getBlockY() == e.getTo().getBlockY() && e.getFrom().getBlockZ() == e.getTo().getBlockZ()) return;
         Player p = e.getPlayer();
-        if (element(p).equals("WATER") && p.isInWater()) p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, 60, 0, true, false));
-        if (element(p).equals("AIR") && tier(p) >= 2) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 0, true, false));
-        if (element(p).equals("DIVINE")) p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 40, 0, true, false));
+        if (element(p).equals("WIND") && tier(p) >= 1 && p.isOnGround() && !p.isFlying()) p.setAllowFlight(true);
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
