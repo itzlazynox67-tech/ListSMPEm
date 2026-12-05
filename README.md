@@ -3,7 +3,7 @@
 A Paper plugin for a two-life PvP SMP.
 
 ## Features
-- Players start with two lives, shown as heart icons in the action bar rather than a numeric counter.
+- Players start with two lives. Their remaining lives appear as hardcore-style heart icons below their nametag.
 - Each death removes one life; players become spectators after their final death.
 - Lives persist across restarts in `plugins/PvpLives/lives.yml`.
 - Weapon abilities, custom sound cues, and distinct particle effects for every ability:
