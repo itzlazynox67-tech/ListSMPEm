@@ -587,7 +587,7 @@ public final class EmpyreanPlugin extends JavaPlugin implements Listener, Comman
             sender.sendMessage("Reset " + target.getName() + " to Fire Tier 0.");
             return true;
         }
-        if (args.length == 3 && args[0].equalsIgnoreCase("giveall")) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("giveall")) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) { sender.sendMessage("Player must be online."); return true; }
             for (String el : ELEMENTS) for (int t = 1; t <= 6; t++) target.getInventory().addItem(createBook(el, t));
