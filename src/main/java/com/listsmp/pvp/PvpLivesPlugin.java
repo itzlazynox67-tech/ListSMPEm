@@ -83,21 +83,22 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
+        if (e.getHand() == EquipmentSlot.OFF_HAND) {
+            if (e.getAction().isRightClick() && p.isSneaking()
+                    && p.getInventory().getItemInOffHand().getType() == Material.SHIELD) {
+                e.setCancelled(true);
+                activateShield(p);
+            }
+            return;
+        }
         ItemStack item = e.getItem();
         if (item == null) return;
         Material type = item.getType();
 
-        if (type == Material.SHIELD && (e.getAction().isRightClick())) {
+        if (type == Material.SHIELD && e.getAction().isRightClick()) {
             e.setCancelled(true);
-            if (!ready(p, "shield", 50)) return;
-            p.setInvulnerable(true);
-            p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .55f, 1.5f);
-            p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
-            Bukkit.getScheduler().runTaskLater(this, () -> {
-                if (p.isOnline()) p.setInvulnerable(false);
-            }, 30L);
+            activateShield(p);
             return;
         }
         if (!e.getAction().isRightClick()) return;
@@ -117,6 +118,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case CROSSBOW -> rapidReload(p);
             default -> {}
         }
+    }
+
+    private void activateShield(Player p) {
+        if (!ready(p, "shield", 50)) return;
+        p.setInvulnerable(true);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .55f, 1.5f);
+        p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (p.isOnline()) p.setInvulnerable(false);
+        }, 30L);
     }
 
     private boolean isWeapon(Material m) {
