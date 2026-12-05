@@ -29,6 +29,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private NamespacedKey dashMaceKey;
+    private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
     private org.bukkit.configuration.file.YamlConfiguration livesData;
@@ -134,7 +135,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!lifeDisplayEnabled) return;
         Objective objective = lifeObjective();
         objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
-        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)));
+        // Scoreboard HEARTS uses half-heart points: 4 points = 2 full hearts.
+        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)) * 2);
     }
 
     private void refreshLifeHearts() {
@@ -270,6 +272,41 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             default -> { }
         }
         item.setItemMeta(meta);
+    }
+
+    private void openListSmpMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, LISTSMP_MENU_TITLE);
+        ItemStack items = new ItemStack(Material.CHEST);
+        ItemMeta itemsMeta = items.getItemMeta();
+        itemsMeta.setDisplayName(ChatColor.GOLD + "Items");
+        itemsMeta.setLore(List.of(ChatColor.GRAY + "Open the special weapon menu."));
+        items.setItemMeta(itemsMeta);
+        menu.setItem(11, items);
+
+        ItemStack livesItem = new ItemStack(Material.RED_DYE);
+        ItemMeta livesMeta = livesItem.getItemMeta();
+        livesMeta.setDisplayName(ChatColor.RED + "Lives");
+        livesMeta.setLore(List.of(ChatColor.GRAY + "Your current lives: " + lives(player) + "/2",
+                ChatColor.GRAY + "Two lives are displayed as two hearts below your name."));
+        livesItem.setItemMeta(livesMeta);
+        menu.setItem(15, livesItem);
+        player.openInventory(menu);
+    }
+
+    @EventHandler public void onListSmpMenuClick(InventoryClickEvent e) {
+        if (!LISTSMP_MENU_TITLE.equals(e.getView().getTitle())) return;
+        e.setCancelled(true);
+        if (e.getRawSlot() < 0 || e.getRawSlot() >= e.getView().getTopInventory().getSize()) return;
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        ItemStack clicked = e.getCurrentItem();
+        if (clicked == null || clicked.getType() == Material.AIR) return;
+        if (clicked.getType() == Material.CHEST) {
+            openWeaponMenu(player);
+        } else if (clicked.getType() == Material.RED_DYE) {
+            player.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(player)
+                    + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(player))));
+            player.closeInventory();
+        }
     }
 
     private void openWeaponMenu(Player player) {
@@ -630,8 +667,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 p.sendMessage(ChatColor.RED + "Only operators can use /listsmp commands.");
                 return true;
             }
-            if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("items"))) {
+            if (args.length == 0) {
+                openListSmpMenu(p);
+            } else if (args.length == 1 && args[0].equalsIgnoreCase("items")) {
                 openWeaponMenu(p);
+            } else if (args.length == 1 && args[0].equalsIgnoreCase("lives")) {
+                p.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(p)
+                        + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(p))));
             } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
                     && args[1].equalsIgnoreCase("cooldown")) {
                 if (!p.hasPermission("pvplives.admin")) {
@@ -642,7 +684,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 bowCharged.clear();
                 Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
             } else {
-                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items] | /listsmp reset cooldown");
+                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items|lives] | /listsmp reset cooldown");
             }
             return true;
         }
