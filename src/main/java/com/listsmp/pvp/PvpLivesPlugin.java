@@ -473,11 +473,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.setFallDistance(0);
         Location puff = player.getLocation().add(0, 0.45, 0);
         player.getWorld().playSound(puff, Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.8f);
-        player.getWorld().spawnParticle(Particle.CLOUD, puff, 28, .42, .22, .42, .12);
+        player.getWorld().spawnParticle(Particle.CLOUD, puff, 9, .22, .12, .22, .035);
         player.getWorld().spawnParticle(Particle.CLOUD,
-                puff.clone().add(look.clone().multiply(-0.65)), 16, .28, .18, .28, .08);
+                puff.clone().add(look.clone().multiply(-0.65)), 5, .16, .10, .16, .02);
         player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
-                puff.clone().add(0, .25, 0), 10, .25, .3, .25, .06);
+                puff.clone().add(0, .25, 0), 4, .14, .18, .14, .025);
         player.sendActionBar(ChatColor.AQUA + "TEMPEST: Puff!");
     }
 
@@ -654,7 +654,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
                             + " damage to " + target.getName() + "!");
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
-                            30, .45, .65, .45, .16);
+                            8, .20, .30, .20, .04);
                     target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .65f);
                 });
             }
@@ -684,7 +684,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 10 seconds.");
             target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.55f);
             target.getWorld().spawnParticle(Particle.SNOWFLAKE,
-                    target.getLocation().add(0, 1, 0), 45, .45, .8, .45, .02);
+                    target.getLocation().add(0, 1, 0), 12, .22, .45, .22, .01);
         }
     }
 
@@ -721,8 +721,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!ready(p, "bulwark-last-stand", 180)) return;
         p.setInvulnerable(true);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
-        p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 35, .55, .8, .55, .12);
-        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 18, .45, .65, .45, .06);
+        p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 10, .24, .45, .24, .035);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 5, .18, .28, .18, .015);
         p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) p.setInvulnerable(false);
@@ -797,9 +797,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     for (int arc = -3; arc <= 3; arc++) {
                         Location particle = point.clone().add(side.clone().multiply(arc * .22));
                         world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
-                        world.spawnParticle(Particle.CRIT, particle, 3, .06, .08, .06, .025);
+                        world.spawnParticle(Particle.CRIT, particle, 1, .025, .035, .025, .008);
                     }
-                    world.spawnParticle(Particle.END_ROD, point, 3, .04, .06, .04, .005);
+                    world.spawnParticle(Particle.END_ROD, point, 1, .015, .025, .015, .002);
 
                     for (Entity entity : world.getNearbyEntities(point, .85, .9, .85)) {
                         if (!(entity instanceof Player target) || target == p || target.isDead()) continue;
@@ -810,7 +810,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         target.damage(10.0, p);
                         target.setVelocity(target.getVelocity().add(direction.clone().multiply(.55)).setY(.12));
                         world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0),
-                                14, .3, .45, .3, .02);
+                                4, .14, .22, .14, .008);
                         world.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .55f);
                         cancel();
                         return;
@@ -886,7 +886,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 + " blocks pulled, " + caught.size() + " player(s) trapped for 20 seconds.");
         world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .9f, .55f);
         world.spawnParticle(Particle.SQUID_INK, center.clone().add(0, 1, 0),
-                90, 2.0, 1.5, 2.0, .08);
+                24, .8, .65, .8, .025);
 
         new BukkitRunnable() {
             int tick = 0;
@@ -927,7 +927,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         target.teleport(orbit);
                         if (tick % 3 == 0) {
                             world.spawnParticle(Particle.SQUID_INK, orbit.clone().add(0, .7, 0),
-                                    3, .18, .25, .18, .005);
+                                    1, .06, .10, .06, 0);
                         }
                     }
                 }
@@ -941,7 +941,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     if (block.getType().isAir() || block.getState() instanceof org.bukkit.block.TileState) continue;
                     org.bukkit.block.data.BlockData data = block.getBlockData().clone();
                     Location blockCenter = blockLocation.clone().add(.5, .5, .5);
-                    world.spawnParticle(Particle.BLOCK, blockCenter, 12, .28, .28, .28, .12, data);
+                    world.spawnParticle(Particle.BLOCK, blockCenter, 5, .16, .16, .16, .045, data);
                     if (blockIndex % 8 == 0) {
                         world.playSound(blockCenter, block.getBlockData().getSoundGroup().getBreakSound(),
                                 .45f, 1.15f);
@@ -975,9 +975,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     }
                 }
 
-                world.spawnParticle(Particle.SQUID_INK, orbCenter, 30, .55, .65, .55, .025);
-                world.spawnParticle(Particle.SMOKE, orbCenter, 22, .45, .5, .45, .02);
-                world.spawnParticle(Particle.PORTAL, orbCenter, 32, .6, .6, .6, .08);
+                world.spawnParticle(Particle.SQUID_INK, orbCenter, 8, .22, .28, .22, .008);
+                world.spawnParticle(Particle.SMOKE, orbCenter, 6, .18, .22, .18, .006);
+                world.spawnParticle(Particle.PORTAL, orbCenter, 8, .22, .22, .22, .02);
                 tick++;
 
                 if (tick >= 400 && blockIndex >= blocks.size() && flyingBlocks.isEmpty()) {
@@ -1016,9 +1016,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
         }.runTaskTimer(this, 1L, 1L);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, .8f, 1.25f);
-        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 22, .3, .25, .3, .08);
-        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 28, .45, .5, .45, .12);
-        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 14, .35, .4, .35, .08);
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 7, .16, .14, .16, .025);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 8, .20, .24, .20, .035);
+        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 4, .16, .20, .16, .02);
         float windPitch = 0.75f + (float) Math.random() * 0.9f;
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, windPitch);
     }
@@ -1043,9 +1043,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     return;
                 }
                 point.add(direction.clone().multiply(1.15));
-                world.spawnParticle(Particle.CRIT, point, 5, .08, .08, .08, .02);
+                world.spawnParticle(Particle.CRIT, point, 2, .035, .035, .035, .008);
                 world.spawnParticle(Particle.SWEEP_ATTACK, point, 1, .05, .05, .05, 0);
-                world.spawnParticle(Particle.CLOUD, point, 2, .08, .08, .08, .01);
+                world.spawnParticle(Particle.CLOUD, point, 1, .035, .035, .035, .003);
 
                 if (point.getBlock().getType().isSolid()) {
                     world.playSound(point, Sound.BLOCK_CHAIN_HIT, .8f, 1.2f);
@@ -1059,7 +1059,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     target.damage(34.82, p);
                     target.setVelocity(new Vector(0, 0, 0));
                     world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
-                            18, .35, .5, .35, .08);
+                            5, .16, .24, .16, .025);
                     world.playSound(target.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, .75f);
                     p.sendMessage(ChatColor.AQUA + "✦ SKYPIERCER: " + ChatColor.WHITE
                             + "TARGET IMPALED — REELING IN!");
@@ -1083,7 +1083,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             }
                             target.setVelocity(pull.normalize().multiply(1.05).setY(.28));
                             target.getWorld().spawnParticle(Particle.CRIT,
-                                    target.getLocation().add(0, 1, 0), 3, .12, .18, .12, .01);
+                                    target.getLocation().add(0, 1, 0), 1, .05, .08, .05, .003);
                         }
                     }.runTaskTimer(PvpLivesPlugin.this, 0L, 2L);
 
@@ -1138,24 +1138,24 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 }
 
                 // Four dense spiral arms, rising from the base to the top of the funnel.
-                for (int arm = 0; arm < 4; arm++) {
-                    for (int layer = 0; layer < 12; layer++) {
+                for (int arm = 0; arm < 2; arm++) {
+                    for (int layer = 0; layer < 8; layer++) {
                         double angle = tick * .19 + arm * (Math.PI / 2.0) + layer * .24;
-                        double radius = 3.6 - layer * .19;
+                        double radius = 2.8 - layer * .20;
                         double y = layer * .38 + (tick % 10) * .035;
                         Location point = center.clone().add(Math.cos(angle) * radius, y,
                                 Math.sin(angle) * radius);
-                        world.spawnParticle(Particle.SPLASH, point, 7, .16, .18, .16, .035);
-                        world.spawnParticle(Particle.BUBBLE, point, 5, .12, .14, .12, .025);
-                        world.spawnParticle(Particle.CLOUD, point, 2, .10, .12, .10, .01);
+                        world.spawnParticle(Particle.SPLASH, point, 2, .07, .08, .07, .008);
+                        world.spawnParticle(Particle.BUBBLE, point, 2, .06, .07, .06, .008);
+                        if (layer % 2 == 0) world.spawnParticle(Particle.CLOUD, point, 1, .04, .05, .04, .003);
                     }
                 }
                 world.spawnParticle(Particle.BUBBLE_COLUMN_UP, center.clone().add(0, 1.0, 0),
-                        30, .75, .9, .75, .04);
+                        8, .35, .45, .35, .015);
                 world.spawnParticle(Particle.SPLASH, center.clone().add(0, .15, 0),
-                        45, 1.5, .12, 1.5, .05);
+                        12, .65, .06, .65, .015);
                 world.spawnParticle(Particle.DRIPPING_WATER, center.clone().add(0, 2.0, 0),
-                        14, 1.2, 1.1, 1.2, .01);
+                        4, .5, .45, .5, .003);
 
                 Iterator<LivingEntity> iterator = caught.iterator();
                 while (iterator.hasNext()) {
@@ -1181,8 +1181,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     target.setFallDistance(0);
                     if (tick % 5 == 0) {
                         Location splashAt = target.getLocation().add(0, .8, 0);
-                        world.spawnParticle(Particle.SPLASH, splashAt, 18, .35, .4, .35, .045);
-                        world.spawnParticle(Particle.BUBBLE, splashAt, 12, .25, .35, .25, .03);
+                        world.spawnParticle(Particle.SPLASH, splashAt, 5, .16, .20, .16, .012);
+                        world.spawnParticle(Particle.BUBBLE, splashAt, 3, .12, .18, .12, .01);
                     }
                 }
 
@@ -1238,7 +1238,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     shot.addCustomEffect(new PotionEffect(PotionEffectType.INSTANT_DAMAGE, 1, 0), true);
                     shot.setCritical(true);
                     player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, .7f, 1.8f);
-                    player.getWorld().spawnParticle(Particle.CRIT, player.getEyeLocation(), 3, .08, .08, .08, .04);
+                    player.getWorld().spawnParticle(Particle.CRIT, player.getEyeLocation(), 1, .025, .025, .025, .01);
                     ticks += 2;
                 }
             }.runTaskTimer(this, 0L, 2L);
@@ -1267,9 +1267,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Location at = arrow.getLocation();
         at.getWorld().createExplosion(at, 3.5f, false, true, shooter);
         at.getWorld().spawnParticle(Particle.EXPLOSION, at, 1);
-        at.getWorld().spawnParticle(Particle.CRIT, at, 24, .8, .5, .8, .15);
-        at.getWorld().spawnParticle(Particle.FLAME, at, 18, .65, .4, .65, .04);
-        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 16, .7, .5, .7, .08);
+        at.getWorld().spawnParticle(Particle.CRIT, at, 7, .28, .18, .28, .035);
+        at.getWorld().spawnParticle(Particle.FLAME, at, 6, .24, .16, .24, .012);
+        at.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 5, .25, .18, .25, .025);
         at.getWorld().playSound(at, Sound.ENTITY_GENERIC_EXPLODE, .7f, 1.35f);
         for (Entity entity : at.getWorld().getNearbyEntities(at, 3, 3, 3)) {
             if (entity instanceof LivingEntity target && target != shooter) {
