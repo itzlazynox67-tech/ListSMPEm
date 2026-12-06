@@ -47,6 +47,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private float deathSoundPitch = 1.0f;
     private int doomcleaverWindowSeconds = 5;
     private int doomcleaverCooldownSeconds = 120;
+    private boolean tempestFallDamageEnabled = true;
+    private double tempestDoubleJumpForward = 1.00;
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
@@ -64,6 +66,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         deathSoundPitch = (float) Math.max(0.5, Math.min(2.0, getConfig().getDouble("death-sound.pitch", 1.0)));
         doomcleaverWindowSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.damage-window-seconds", 5));
         doomcleaverCooldownSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.cooldown-seconds", 120));
+        tempestFallDamageEnabled = getConfig().getBoolean("abilities.tempest.fall-damage-immunity", true);
+        tempestDoubleJumpForward = Math.max(0.0, Math.min(3.0,
+                getConfig().getDouble("abilities.tempest.double-jump-forward", 1.00)));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         livesFile = new File(getDataFolder(), "lives.yml");
@@ -457,8 +462,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         look.normalize();
 
         Vector velocity = player.getVelocity().multiply(0.25);
-        velocity.setX(velocity.getX() + look.getX() * 1.00);
-        velocity.setZ(velocity.getZ() + look.getZ() * 1.00);
+        velocity.setX(velocity.getX() + look.getX() * tempestDoubleJumpForward);
+        velocity.setZ(velocity.getZ() + look.getZ() * tempestDoubleJumpForward);
         velocity.setY(0.58);
         player.setVelocity(velocity);
         player.setFallDistance(0);
@@ -541,7 +546,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     public void onTempestFallDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
-        if (!hasTempestAnywhere(player)) return;
+        if (!tempestFallDamageEnabled || !hasTempestAnywhere(player)) return;
 
         e.setCancelled(true);
         player.setFallDistance(0.0f);
