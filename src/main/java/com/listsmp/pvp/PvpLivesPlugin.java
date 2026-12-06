@@ -227,6 +227,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setItemModel(NamespacedKey.fromString("listsmp:tempest"));
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
                 ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III, Breach IV",
