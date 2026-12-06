@@ -1,7 +1,18 @@
-# ListSMP PvP Lives settings.
-# Players start with this many lives; the plugin enforces a maximum of 2.
-starting-lives: 2
-# Set false to disable life loss and elimination handling.
+# ListSMP settings
+
+# Lives system
+starting-lives: 2 # Allowed range: 1-2
 lives-system-enabled: true
-# Set false to hide the hearts displayed below player names.
 life-display-enabled: true
+
+# Global final-life death sound. Each online player hears it regardless of location/world.
+death-sound:
+  enabled: true
+  volume: 1.0 # 0.0-4.0
+  pitch: 1.0 # 0.5-2.0
+
+# Weapon abilities
+abilities:
+  doomcleaver:
+    damage-window-seconds: 5
+    cooldown-seconds: 120
