@@ -441,17 +441,27 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler
     public void onTempestDoubleJump(PlayerToggleFlightEvent e) {
         Player player = e.getPlayer();
+        UUID id = player.getUniqueId();
+
+        // Never interfere with legitimate creative/spectator flight.
         if (player.getGameMode() == GameMode.CREATIVE
-                || player.getGameMode() == GameMode.SPECTATOR
-                || !hasTempestAnywhere(player)
-                || player.isOnGround()
-                || tempestDoubleJumpUsed.contains(player.getUniqueId())) return;
+                || player.getGameMode() == GameMode.SPECTATOR) return;
+
+        // Any flight toggle outside the one permitted TEMPEST air-jump is blocked.
+        if (!hasTempestAnywhere(player) || player.isOnGround()
+                || tempestDoubleJumpUsed.contains(id) || !tempestFlightGranted.contains(id)) {
+            e.setCancelled(true);
+            player.setFlying(false);
+            player.setAllowFlight(false);
+            tempestFlightGranted.remove(id);
+            return;
+        }
 
         e.setCancelled(true);
         player.setFlying(false);
         player.setAllowFlight(false);
-        tempestFlightGranted.remove(player.getUniqueId());
-        tempestDoubleJumpUsed.add(player.getUniqueId());
+        tempestFlightGranted.remove(id);
+        tempestDoubleJumpUsed.add(id);
         // Bliss-style puff: a quick forward-and-upward air burst, rather than
         // a second vertical jump. Keep some of the player's existing momentum.
         Vector look = player.getEyeLocation().getDirection().setY(0);
@@ -743,38 +753,75 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!ready(p, "voidbreaker-slash", 12)) return;
         p.sendMessage(ChatColor.LIGHT_PURPLE + "✦ VOIDBREAKER: " + ChatColor.RED + "VOID SLASH!");
         World world = p.getWorld();
-        Location origin = p.getEyeLocation().clone().add(p.getEyeLocation().getDirection().normalize().multiply(2.2));
         Vector forward = p.getEyeLocation().getDirection().normalize();
-        Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
         Set<UUID> hit = new HashSet<>();
+        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.4f, .7f);
 
-        // One enormous crescent-shaped slash, rather than the old three-projectile barrage.
-        for (int step = -12; step <= 12; step++) {
-            double angle = Math.toRadians(step * 6.0);
-            Vector side = right.clone().multiply(Math.sin(angle) * 4.8);
-            Vector depth = forward.clone().multiply(Math.cos(angle) * 2.2);
-            Location point = origin.clone().add(side).add(depth);
-            for (int y = 0; y < 5; y++) {
-                Location particlePoint = point.clone().add(0, y * .42, 0);
-                world.spawnParticle(Particle.SWEEP_ATTACK, particlePoint, 2, .12, .12, .12, .01);
-                world.spawnParticle(Particle.END_ROD, particlePoint, 2, .10, .16, .10, .015);
-                world.spawnParticle(Particle.CRIT, particlePoint, 3, .16, .18, .16, .06);
+        // Fire five travelling crescent slashes in sequence, not all at once.
+        new BukkitRunnable() {
+            int launched = 0;
+            int ticksUntilNext = 0;
+
+            @Override public void run() {
+                if (!p.isOnline() || !p.getWorld().equals(world)) {
+                    cancel();
+                    return;
+                }
+                if (ticksUntilNext > 0) {
+                    ticksUntilNext--;
+                    return;
+                }
+                if (launched >= 5) {
+                    cancel();
+                    return;
+                }
+
+                launched++;
+                ticksUntilNext = 5;
+                final Vector slashDirection = forward.clone();
+                final Location start = p.getEyeLocation().clone()
+                        .add(slashDirection.clone().multiply(1.0));
+                world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_CRIT, .9f, .65f);
+
+                new BukkitRunnable() {
+                    Location point = start.clone();
+                    int travelTicks = 0;
+
+                    @Override public void run() {
+                        if (!p.isOnline() || !p.getWorld().equals(world) || travelTicks++ >= 18) {
+                            cancel();
+                            return;
+                        }
+
+                        point.add(slashDirection.clone().multiply(1.15));
+                        Vector side = new Vector(-slashDirection.getZ(), 0, slashDirection.getX());
+                        if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
+                        side.normalize();
+                        for (int arc = -2; arc <= 2; arc++) {
+                            Location particle = point.clone().add(side.clone().multiply(arc * .22));
+                            world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
+                            world.spawnParticle(Particle.CRIT, particle, 2, .06, .08, .06, .025);
+                        }
+                        world.spawnParticle(Particle.END_ROD, point, 1, .04, .06, .04, .005);
+
+                        for (Entity entity : world.getNearbyEntities(point, .75, .8, .75)) {
+                            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
+                                    || hit.contains(target.getUniqueId())) continue;
+                            hit.add(target.getUniqueId());
+                            target.damage(47.74, p);
+                            target.setVelocity(target.getVelocity()
+                                    .add(slashDirection.clone().multiply(.42)).setY(.12));
+                            world.spawnParticle(Particle.SWEEP_ATTACK,
+                                    target.getLocation().add(0, 1, 0), 8, .3, .45, .3, .02);
+                            world.playSound(target.getLocation(),
+                                    Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .7f);
+                            cancel();
+                            return;
+                        }
+                    }
+                }.runTaskTimer(PvpLivesPlugin.this, 0L, 1L);
             }
-        }
-
-        for (Entity entity : world.getNearbyEntities(p.getLocation(), 8, 5, 8)) {
-            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
-                    || hit.contains(target.getUniqueId())) continue;
-            Vector toward = target.getLocation().toVector().subtract(p.getLocation().toVector());
-            double distance = toward.length();
-            if (distance > 8 || distance < .1 || forward.dot(toward.normalize()) < .25) continue;
-            hit.add(target.getUniqueId());
-            target.damage(47.74, p);
-            target.setVelocity(target.getVelocity().add(forward.clone().multiply(.55)).setY(.18));
-            world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0), 5, .35, .5, .35, .02);
-        }
-        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, .65f);
-        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, .7f);
+        }.runTaskTimer(this, 0L, 1L);
     }
 
     private void skyDash(Player p, ItemStack item) {
