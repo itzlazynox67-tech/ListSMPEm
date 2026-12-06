@@ -972,11 +972,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return;
         }
         if (!ready(p, "tempest-sky-dash", 10)) return;
-        // Launch straight ahead on the horizontal plane; looking up or down
-        // should not turn Sky Dash into a vertical launch.
-        Vector direction = p.getLocation().getDirection().setY(0);
-        if (direction.lengthSquared() < 0.0001) direction = new Vector(0, 0, 1);
-        direction.normalize().multiply(1.85);
+        // Dash along the exact direction the player is looking, including pitch.
+        // Looking straight up launches upward; looking straight down launches downward.
+        Vector direction = p.getEyeLocation().getDirection().normalize().multiply(1.85);
         p.setVelocity(direction);
         p.setFallDistance(0);
         UUID dashId = p.getUniqueId();
