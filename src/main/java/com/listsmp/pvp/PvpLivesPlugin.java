@@ -33,6 +33,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<String, Integer> doomcleaverCombos = new ConcurrentHashMap<>();
     private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private final Map<UUID, Float> frozenWalkSpeeds = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
@@ -64,6 +65,32 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
         Objects.requireNonNull(getCommand("listsmp")).setTabCompleter(this);
         refreshLifeHearts();
+        // Tempest grants one mid-air jump while the mace is anywhere in the inventory.
+        new BukkitRunnable() {
+            @Override public void run() {
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    UUID id = player.getUniqueId();
+                    if (player.getGameMode() == GameMode.CREATIVE
+                            || player.getGameMode() == GameMode.SPECTATOR
+                            || !hasTempestAnywhere(player)) {
+                        tempestDoubleJumpUsed.remove(id);
+                        if (player.getAllowFlight() && player.getGameMode() != GameMode.CREATIVE
+                                && player.getGameMode() != GameMode.SPECTATOR) {
+                            player.setAllowFlight(false);
+                        }
+                        continue;
+                    }
+                    if (player.isOnGround()) {
+                        tempestDoubleJumpUsed.remove(id);
+                        player.setAllowFlight(false);
+                    } else if (!tempestDoubleJumpUsed.contains(id)) {
+                        player.setAllowFlight(true);
+                    } else {
+                        player.setAllowFlight(false);
+                    }
+                }
+            }
+        }.runTaskTimer(this, 1L, 1L);
         new BukkitRunnable() {
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
@@ -406,6 +433,31 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 .has(customMenuItemKey, PersistentDataType.BYTE);
     }
 
+    @EventHandler
+    public void onTempestDoubleJump(PlayerToggleFlightEvent e) {
+        Player player = e.getPlayer();
+        if (player.getGameMode() == GameMode.CREATIVE
+                || player.getGameMode() == GameMode.SPECTATOR
+                || !hasTempestAnywhere(player)
+                || player.isOnGround()
+                || tempestDoubleJumpUsed.contains(player.getUniqueId())) return;
+
+        e.setCancelled(true);
+        player.setFlying(false);
+        player.setAllowFlight(false);
+        tempestDoubleJumpUsed.add(player.getUniqueId());
+        Vector velocity = player.getVelocity();
+        velocity.setY(0.82);
+        player.setVelocity(velocity);
+        player.setFallDistance(0);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.55f);
+        player.getWorld().spawnParticle(Particle.CLOUD,
+                player.getLocation().add(0, 0.2, 0), 18, .35, .12, .35, .06);
+        player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
+                player.getLocation().add(0, .6, 0), 12, .3, .35, .3, .08);
+        player.sendActionBar(ChatColor.AQUA + "TEMPEST: Double Jump!");
+    }
+
     @EventHandler public void onInteract(PlayerInteractEvent e) {
         if (!e.getAction().isRightClick()) return;
         Player p = e.getPlayer();
@@ -570,6 +622,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (toward.length() <= range && look.dot(toward.normalize()) >= minDot) found.add(target);
         }
         return found;
+    }
+
+    private boolean hasTempestAnywhere(Player player) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.getType() == Material.MACE && isCustomWeapon(item)
+                    && hasWeaponName(item, "TEMPEST")
+                    && item.getItemMeta().getPersistentDataContainer()
+                            .has(dashMaceKey, PersistentDataType.BYTE)) return true;
+        }
+        return false;
     }
 
     private boolean hasWeaponName(ItemStack item, String name) {
