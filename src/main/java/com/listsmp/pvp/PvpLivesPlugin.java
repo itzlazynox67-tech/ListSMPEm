@@ -865,7 +865,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("listsmp")) {
             if (!sender.isOp()) return Collections.emptyList();
-            if (args.length == 1) return partialMatches(args[0], List.of("items", "lives", "reset"));
+            if (args.length == 1) return partialMatches(args[0], List.of("help", "items", "lives", "reset"));
             if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
                 return partialMatches(args[1], List.of("cooldown"));
             if (args.length == 2 && args[0].equalsIgnoreCase("lives"))
