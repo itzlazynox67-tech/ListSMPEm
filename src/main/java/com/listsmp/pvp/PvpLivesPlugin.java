@@ -840,16 +840,20 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 400, 0, false, true, true));
         }
 
-        // Snapshot ordinary solid blocks; protected and container blocks are skipped.
+        // Scan the ENTIRE sphere and reservoir-sample blocks across it, instead of
+        // stopping at the first side of the scan. This spreads the pulled blocks
+        // throughout the full 40-block radius while keeping the visual cap at 1,000.
         List<Location> blocks = new ArrayList<>();
+        int eligibleBlocksSeen = 0;
         int minX = center.getBlockX() - 40, maxX = center.getBlockX() + 40;
         int minY = Math.max(world.getMinHeight(), center.getBlockY() - 40);
         int maxY = Math.min(world.getMaxHeight() - 1, center.getBlockY() + 40);
         int minZ = center.getBlockZ() - 40, maxZ = center.getBlockZ() + 40;
-        outer:
         for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                // Never force-load distant chunks just to collect blocks.
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int y = minY; y <= maxY; y++) {
                     double dx = x + .5 - center.getX();
                     double dy = y + .5 - center.getY();
                     double dz = z + .5 - center.getZ();
@@ -862,11 +866,18 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             || material == Material.COMMAND_BLOCK || material == Material.CHAIN_COMMAND_BLOCK
                             || material == Material.REPEATING_COMMAND_BLOCK || material == Material.STRUCTURE_BLOCK
                             || material == Material.JIGSAW) continue;
-                    blocks.add(block.getLocation());
-                    if (blocks.size() >= maxBlocks) break outer;
+
+                    eligibleBlocksSeen++;
+                    if (blocks.size() < maxBlocks) {
+                        blocks.add(block.getLocation());
+                    } else {
+                        int replacement = ThreadLocalRandom.current().nextInt(eligibleBlocksSeen);
+                        if (replacement < maxBlocks) blocks.set(replacement, block.getLocation());
+                    }
                 }
             }
         }
+        Collections.shuffle(blocks, ThreadLocalRandom.current());
 
         p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "VOID PULL!");
         p.sendMessage(ChatColor.DARK_PURPLE + "VOID PULL: " + blocks.size()
