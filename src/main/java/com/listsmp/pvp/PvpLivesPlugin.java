@@ -274,6 +274,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                                 org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,
                                 org.bukkit.inventory.EquipmentSlotGroup.MAINHAND));
             }
+            case SPEAR -> {
+                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+                meta.addEnchant(Enchantment.MENDING, 1, true);
+            }
             case TRIDENT -> {
                 meta.addEnchant(Enchantment.RIPTIDE, 3, true);
                 meta.addEnchant(Enchantment.IMPALING, 5, true);
@@ -351,6 +356,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "RAPID FIRE", "Harming I arrows during rapid fire  •  60s cooldown"));
         menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
                 "LAST STAND", "Temporary invulnerability  •  3-minute cooldown"));
+        menu.setItem(17, menuItem(Material.SPEAR, "SKYPIERCER",
+                "THUNDER LANCE", "Sneak + right-click to dash through a line of enemies  •  20s cooldown"));
         player.openInventory(menu);
     }
 
@@ -367,6 +374,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case NETHERITE_AXE -> reward = new ItemStack(Material.NETHERITE_AXE);
             case MACE -> reward = createDashMace();
             case TRIDENT -> reward = new ItemStack(Material.TRIDENT);
+            case SPEAR -> reward = new ItemStack(Material.SPEAR);
             case BOW -> reward = new ItemStack(Material.BOW);
             case CROSSBOW -> reward = new ItemStack(Material.CROSSBOW);
             case SHIELD -> reward = new ItemStack(Material.SHIELD);
@@ -421,6 +429,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 if (p.isSneaking()) {
                     e.setCancelled(true);
                     tidalCrash(p);
+                }
+            }
+            case SPEAR -> {
+                if (p.isSneaking() && hasWeaponName(item, "SKYPIERCER")) {
+                    e.setCancelled(true);
+                    thunderLance(p);
                 }
             }
             case BOW -> {
@@ -593,6 +607,39 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 14, .35, .4, .35, .08);
         float windPitch = 0.75f + (float) Math.random() * 0.9f;
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, windPitch);
+    }
+
+    private void thunderLance(Player p) {
+        if (!ready(p, "skypiercer-thunder-lance", 20)) return;
+
+        Vector direction = p.getEyeLocation().getDirection().normalize();
+        Location start = p.getLocation().clone();
+        World world = p.getWorld();
+        Set<UUID> hit = new HashSet<>();
+
+        // A controlled forward burst with a visible lightning trail.
+        p.setVelocity(direction.clone().multiply(1.65).setY(Math.max(.18, direction.getY() * 1.1)));
+        p.setFallDistance(0);
+        for (int step = 1; step <= 10; step++) {
+            Location point = start.clone().add(direction.clone().multiply(step));
+            world.spawnParticle(Particle.ELECTRIC_SPARK, point, 10, .22, .22, .22, .08);
+            world.spawnParticle(Particle.END_ROD, point, 5, .16, .2, .16, .025);
+            world.spawnParticle(Particle.CLOUD, point, 4, .18, .12, .18, .025);
+            for (Entity entity : world.getNearbyEntities(point, 1.25, 1.5, 1.25)) {
+                if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
+                        || !hit.add(target.getUniqueId())) continue;
+                target.damage(12.0, p);
+                Vector knockback = direction.clone().multiply(1.15).setY(.42);
+                target.setVelocity(knockback);
+                world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
+                        12, .3, .4, .3, .12);
+            }
+        }
+
+        world.playSound(start, Sound.ITEM_TRIDENT_THROW, 1.2f, .7f);
+        world.playSound(start, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, .65f, 1.55f);
+        p.sendMessage(ChatColor.AQUA + "✦ SKYPIERCER: " + ChatColor.WHITE
+                + "THUNDER LANCE! " + hit.size() + " target(s) struck. Cooldown: 20 seconds.");
     }
 
     private void tidalCrash(Player p) {
