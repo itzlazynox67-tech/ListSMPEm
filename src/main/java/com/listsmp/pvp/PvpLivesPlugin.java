@@ -457,8 +457,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         look.normalize();
 
         Vector velocity = player.getVelocity().multiply(0.25);
-        velocity.setX(velocity.getX() + look.getX() * 1.25);
-        velocity.setZ(velocity.getZ() + look.getZ() * 1.25);
+        velocity.setX(velocity.getX() + look.getX() * 1.15);
+        velocity.setZ(velocity.getZ() + look.getZ() * 1.15);
         velocity.setY(0.58);
         player.setVelocity(velocity);
         player.setFallDistance(0);
