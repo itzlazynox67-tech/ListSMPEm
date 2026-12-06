@@ -342,13 +342,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "SWORD + AXE HYBRID", "Sword-speed attacks and sweeping damage  •  Keeps axe damage and shield-stunning  •  No active ability"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
-                "TIDAL CRASH", "Water shockwave and knockback  •  18s cooldown"));
+                "WATER TORNADO", "Pulls nearby targets into a floating water tornado  •  18s cooldown"));
         menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
-                "RAPID FIRE", "Hold right-click for 10 seconds to charge, then auto-fire for 10 seconds"));
+                "RAPID FIRE", "10-second charge and 10-second rapid-fire burst  •  60s cooldown"));
         menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
-                "LAST STAND", "Temporary invulnerability  •  No cooldown"));
+                "LAST STAND", "Temporary invulnerability  •  3-minute cooldown"));
         player.openInventory(menu);
     }
 
@@ -497,6 +497,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private void activateShield(Player p) {
+        if (!ready(p, "bulwark-last-stand", 180)) return;
         p.setInvulnerable(true);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
         p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 35, .55, .8, .55, .12);
@@ -596,49 +597,64 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!ready(p, "tidal-crash", 18)) return;
         Vector direction = p.getLocation().getDirection().setY(0).normalize();
         if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-        Location center = p.getLocation().clone().add(direction.clone().multiply(4.0)).add(0, .2, 0);
+        Location center = p.getLocation().clone().add(direction.multiply(4.0)).add(0, .5, 0);
         World world = p.getWorld();
+
+        // Catch entities in the whirlpool area around its center, not only in a narrow look cone.
         List<LivingEntity> caught = new ArrayList<>();
-        for (LivingEntity target : targets(p, 10.0, .35)) {
+        Map<UUID, Boolean> gravityStates = new HashMap<>();
+        for (Entity entity : world.getNearbyEntities(center, 5.5, 4.5, 5.5)) {
+            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
             caught.add(target);
+            gravityStates.put(target.getUniqueId(), target.hasGravity());
+            target.setGravity(false);
+            target.setFallDistance(0);
             target.damage(18.0, p);
-            target.setVelocity(new Vector(0, .18, 0));
         }
 
         p.sendMessage(ChatColor.AQUA + "✦ TIDEBREAKER: " + ChatColor.WHITE
-                + "WHIRLPOOL! " + caught.size() + " target(s) pulled in.");
-        world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, 1.0f, .8f);
-        world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, .85f);
+                + "WHIRLPOOL! " + caught.size() + " target(s) caught.");
+        world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, 1.2f, .7f);
+        world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.2f, .65f);
         world.spawnParticle(Particle.FLASH, center, 1);
 
-        // A five-second water tornado: targets orbit the center while being drawn inward.
+        // Five-second vertical water tornado. Targets orbit the center and remain suspended.
         new BukkitRunnable() {
             int tick = 0;
             final Map<UUID, Double> angles = new HashMap<>();
+
             @Override public void run() {
                 if (tick >= 100 || !p.isOnline() || !world.equals(p.getWorld())) {
+                    for (LivingEntity target : caught) {
+                        if (target.isValid() && !target.isDead()) {
+                            target.setGravity(gravityStates.getOrDefault(target.getUniqueId(), true));
+                            target.setVelocity(new Vector(0, .12, 0));
+                            target.setFallDistance(0);
+                        }
+                    }
                     cancel();
                     return;
                 }
 
+                // Four dense spiral arms, rising from the base to the top of the funnel.
                 for (int arm = 0; arm < 4; arm++) {
-                    double angle = tick * .22 + arm * (Math.PI / 2.0);
-                    double radius = 2.8 - (tick / 100.0) * .8;
-                    for (int layer = 0; layer < 7; layer++) {
-                        double y = layer * .48 + (tick % 8) * .045;
-                        double layerAngle = angle + layer * .32;
-                        Location particle = center.clone().add(
-                                Math.cos(layerAngle) * radius, y,
-                                Math.sin(layerAngle) * radius);
-                        world.spawnParticle(Particle.SPLASH, particle, 4, .12, .14, .12, .025);
-                        world.spawnParticle(Particle.BUBBLE, particle, 3, .08, .10, .08, .015);
-                        world.spawnParticle(Particle.CLOUD, particle, 1, .05, .08, .05, .005);
+                    for (int layer = 0; layer < 12; layer++) {
+                        double angle = tick * .19 + arm * (Math.PI / 2.0) + layer * .24;
+                        double radius = 3.6 - layer * .19;
+                        double y = layer * .38 + (tick % 10) * .035;
+                        Location point = center.clone().add(Math.cos(angle) * radius, y,
+                                Math.sin(angle) * radius);
+                        world.spawnParticle(Particle.SPLASH, point, 7, .16, .18, .16, .035);
+                        world.spawnParticle(Particle.BUBBLE, point, 5, .12, .14, .12, .025);
+                        world.spawnParticle(Particle.CLOUD, point, 2, .10, .12, .10, .01);
                     }
                 }
-                world.spawnParticle(Particle.BUBBLE_COLUMN_UP, center.clone().add(0, 1.2, 0),
-                        12, .45, .65, .45, .025);
-                world.spawnParticle(Particle.SPLASH, center.clone().add(0, .1, 0),
-                        18, 1.0, .08, 1.0, .035);
+                world.spawnParticle(Particle.BUBBLE_COLUMN_UP, center.clone().add(0, 1.0, 0),
+                        30, .75, .9, .75, .04);
+                world.spawnParticle(Particle.SPLASH, center.clone().add(0, .15, 0),
+                        45, 1.5, .12, 1.5, .05);
+                world.spawnParticle(Particle.DRIPPING_WATER, center.clone().add(0, 2.0, 0),
+                        14, 1.2, 1.1, 1.2, .01);
 
                 Iterator<LivingEntity> iterator = caught.iterator();
                 while (iterator.hasNext()) {
@@ -647,25 +663,30 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         iterator.remove();
                         continue;
                     }
-                    double angle = angles.getOrDefault(target.getUniqueId(), Math.random() * Math.PI * 2);
-                    angle += .34;
+                    double angle = angles.getOrDefault(target.getUniqueId(),
+                            Math.atan2(target.getLocation().getZ() - center.getZ(),
+                                    target.getLocation().getX() - center.getX()));
+                    angle += .30;
                     angles.put(target.getUniqueId(), angle);
-                    double radius = Math.max(.65, target.getLocation().distance(center) * .88);
-                    Location orbit = center.clone().add(Math.cos(angle) * radius,
-                            Math.min(3.0, .35 + (tick / 100.0) * 2.0),
+                    double radius = Math.max(.7, Math.min(2.8, target.getLocation().distance(center) * .72));
+                    double height = .8 + (tick / 100.0) * 3.2;
+                    Location orbit = center.clone().add(Math.cos(angle) * radius, height,
                             Math.sin(angle) * radius);
-                    Vector pull = orbit.toVector().subtract(target.getLocation().toVector())
-                            .multiply(.42).add(new Vector(0, .08, 0));
-                    target.setVelocity(pull);
+                    Vector movement = orbit.toVector().subtract(target.getLocation().toVector())
+                            .multiply(.32);
+                    movement.setY(Math.max(.16, Math.min(.42, .20 + (height - target.getLocation().getY()
+                            + center.getY()) * .08)));
+                    target.setVelocity(movement);
                     target.setFallDistance(0);
-                    if (tick % 10 == 0) {
-                        world.spawnParticle(Particle.SPLASH,
-                                target.getLocation().add(0, .8, 0), 8, .2, .3, .2, .025);
+                    if (tick % 5 == 0) {
+                        Location splashAt = target.getLocation().add(0, .8, 0);
+                        world.spawnParticle(Particle.SPLASH, splashAt, 18, .35, .4, .35, .045);
+                        world.spawnParticle(Particle.BUBBLE, splashAt, 12, .25, .35, .25, .03);
                     }
                 }
 
                 if (tick % 20 == 0) {
-                    world.playSound(center, Sound.ENTITY_PLAYER_SPLASH, .8f, .7f + tick * .003f);
+                    world.playSound(center, Sound.ENTITY_PLAYER_SPLASH, .9f, .6f + tick * .004f);
                 }
                 tick++;
             }
@@ -674,13 +695,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void beginStormloaderCharge(Player player) {
         UUID id = player.getUniqueId();
-        long now = System.currentTimeMillis();
-        Long existing = cooldowns.get("stormloader-charge:" + id);
-        if (existing != null && existing > now) {
-            player.sendActionBar(ChatColor.RED + "STORMLOADER is already charging or cooling down.");
-            return;
-        }
-        cooldowns.put("stormloader-charge:" + id, now + 30_000L);
+        if (!ready(player, "stormloader-rapid-fire", 60)) return;
         player.sendMessage(ChatColor.YELLOW + "STORMLOADER charging... Keep it equipped for 10 seconds.");
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, .9f, .8f);
 
@@ -689,7 +704,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             ItemStack held = player.getInventory().getItemInMainHand();
             if (held.getType() != Material.CROSSBOW || !isCustomWeapon(held)
                     || !hasWeaponName(held, "STORMLOADER")) {
-                cooldowns.remove("stormloader-charge:" + id);
                 player.sendMessage(ChatColor.RED + "STORMLOADER charge cancelled: keep the crossbow in your main hand.");
                 return;
             }
@@ -699,14 +713,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 int ticks = 0;
                 @Override public void run() {
                     if (!player.isOnline() || ticks >= 200) {
-                        cooldowns.remove("stormloader-charge:" + id);
                         cancel();
                         return;
                     }
                     ItemStack current = player.getInventory().getItemInMainHand();
                     if (current.getType() != Material.CROSSBOW || !isCustomWeapon(current)
                             || !hasWeaponName(current, "STORMLOADER")) {
-                        cooldowns.remove("stormloader-charge:" + id);
                         player.sendMessage(ChatColor.RED + "STORMLOADER rapid fire ended.");
                         cancel();
                         return;
@@ -714,7 +726,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     int arrowSlot = findArrowSlot(player);
                     boolean infiniteAmmo = current.containsEnchantment(Enchantment.INFINITY);
                     if (arrowSlot < 0 && !infiniteAmmo) {
-                        cooldowns.remove("stormloader-charge:" + id);
                         player.sendMessage(ChatColor.RED + "STORMLOADER stopped: you're out of arrows.");
                         cancel();
                         return;
@@ -908,8 +919,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 cooldowns.clear();
                 bowCharged.clear();
                 Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
+            } else if (args.length == 1 && args[0].equalsIgnoreCase("help")) {
+                p.sendMessage(ChatColor.GOLD + "ListSMP commands:");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp items");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp lives [player]");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp lives set|add|remove <player> <amount>");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp lives random <player>");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp lives on|off|randomnpcs|randomallnpcs");
+                p.sendMessage(ChatColor.YELLOW + "/listsmp reset cooldown");
             } else {
-                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items|lives ...] | /listsmp reset cooldown");
+                p.sendMessage(ChatColor.YELLOW + "Use /listsmp help to see all ListSMP commands.");
             }
             return true;
         }
