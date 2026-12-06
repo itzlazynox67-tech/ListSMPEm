@@ -229,7 +229,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.DENSITY, 5, true);
         meta.addEnchant(Enchantment.WIND_BURST, 3, true);
-        meta.addEnchant(Enchantment.BREACH, 4, true);
         meta.addEnchant(Enchantment.UNBREAKING, 3, true);
         meta.addEnchant(Enchantment.MENDING, 1, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
@@ -237,7 +236,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
-                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III, Breach IV",
+                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III",
                 ChatColor.GRAY + "Cooldown: " + ChatColor.YELLOW + "10 seconds (resets on a successful smash; a miss starts the cooldown)",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
@@ -476,6 +475,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemStack weapon = attacker.getInventory().getItemInMainHand();
         if (weapon.getType() != Material.NETHERITE_AXE
                 || !isCustomWeapon(weapon) || !hasWeaponName(weapon, "DOOMCLEAVER")) return;
+
+        // Keep a custom axe hit from silently becoming a zero-damage hit.
+        // Only apply this fallback when another modifier has reduced the raw hit to zero;
+        // ordinary critical hits and Strength are otherwise left to Minecraft's damage calculation.
+        if (e.getDamage() <= 0.0) e.setDamage(10.0);
 
         String comboKey = attacker.getUniqueId() + ":" + target.getUniqueId();
         long now = System.currentTimeMillis();
