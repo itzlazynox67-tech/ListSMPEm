@@ -35,6 +35,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Double> doomcleaverStoredDamage = new ConcurrentHashMap<>();
     private final Map<UUID, Long> doomcleaverDamageWindowEnd = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> voidbreakerSlashCharges = new ConcurrentHashMap<>();
+    private final Set<UUID> voidbreakerSlashDamage = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
@@ -532,6 +533,33 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onVoidbreakerCriticalHarvest(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attacker)
+                || !(e.getEntity() instanceof Player)) return;
+
+        ItemStack weapon = attacker.getInventory().getItemInMainHand();
+        if (weapon.getType() != Material.NETHERITE_SWORD
+                || !isCustomWeapon(weapon) || !hasWeaponName(weapon, "VOIDBREAKER")) return;
+        if (voidbreakerSlashDamage.contains(attacker.getUniqueId())) return;
+
+        // A vanilla-style critical hit: the player is falling, fully charged,
+        // and not sprinting, climbing, swimming, blinded, or riding.
+        if (attacker.isOnGround() || attacker.getFallDistance() <= 0.0f
+                || attacker.isSprinting() || attacker.isClimbing() || attacker.isInWater()
+                || attacker.isInsideVehicle()
+                || attacker.hasPotionEffect(PotionEffectType.BLINDNESS)
+                || attacker.getAttackCooldown() < 0.9f) return;
+
+        if (ThreadLocalRandom.current().nextDouble() < 0.25) {
+            double maxHealth = Objects.requireNonNull(attacker.getAttribute(
+                    org.bukkit.attribute.Attribute.MAX_HEALTH)).getValue();
+            attacker.setHealth(Math.min(maxHealth, attacker.getHealth() + 4.0));
+            attacker.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
+                    + ChatColor.WHITE + "Critical Harvest +2 hearts");
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onTempestSmashHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
@@ -844,7 +872,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
                                     || hit.contains(target.getUniqueId())) continue;
                             hit.add(target.getUniqueId());
-                            target.damage(4.0, p);
+                            voidbreakerSlashDamage.add(p.getUniqueId());
+                            try {
+                                target.damage(4.0, p);
+                            } finally {
+                                voidbreakerSlashDamage.remove(p.getUniqueId());
+                            }
                             target.setVelocity(target.getVelocity()
                                     .add(slashDirection.clone().multiply(.42)).setY(.12));
                             world.spawnParticle(Particle.SWEEP_ATTACK,
