@@ -1,6 +1,7 @@
 package com.listsmp.pvp;
 
 import org.bukkit.NamespacedKey;
+import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.enchantments.Enchantment;
@@ -715,6 +716,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         long now = System.currentTimeMillis();
         long until = cooldowns.getOrDefault(key, 0L);
         if (until > now) {
+            long remainingSeconds = (until - now + 999L) / 1000L;
+            p.sendActionBar(Component.text(ChatColor.RED + "Ability cooldown: "
+                    + remainingSeconds + "s"));
             return false;
         }
         cooldowns.put(key, now + seconds * 1000L);
@@ -873,9 +877,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             @Override public void run() {
                 if (!p.isOnline() || !p.getWorld().equals(world)) {
                     for (BlockDisplay display : flyingBlocks) if (display.isValid()) display.remove();
-                    for (Player target : caught) {
-                        if (target.isOnline()) target.setGravity(true);
-                    }
+                    // Targets keep normal gravity throughout the pull.
                     cancel();
                     return;
                 }
@@ -886,24 +888,19 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     for (int playerIndex = 0; playerIndex < caught.size(); playerIndex++) {
                         Player target = caught.get(playerIndex);
                         if (!target.isOnline() || target.isDead() || !target.getWorld().equals(world)) continue;
-                        double angle = (Math.PI * 2.0 * playerIndex / Math.max(1, caught.size()))
-                                + tick * .018;
-                        double startingRadius = Math.max(3.0,
-                                target.getLocation().distance(orbCenter));
-                        double pullProgress = Math.min(1.0, tick / 120.0);
-                        double orbitRadius = startingRadius + (2.8 - startingRadius) * pullProgress;
-                        double height = .8 + Math.sin(tick * .035 + playerIndex) * .22;
-                        Location orbit = orbCenter.clone().add(
-                                Math.cos(angle) * orbitRadius, height,
-                                Math.sin(angle) * orbitRadius);
-                        orbit.setDirection(orbCenter.toVector().subtract(orbit.toVector()));
-                        target.setGravity(false);
-                        target.setFallDistance(0);
-                        target.setVelocity(new Vector(0, 0, 0));
-                        target.teleport(orbit);
+                        // Pull only horizontally. Vanilla gravity and vertical motion remain untouched.
+                        Vector towardOrb = orbCenter.toVector().subtract(target.getLocation().toVector());
+                        towardOrb.setY(0);
+                        if (towardOrb.lengthSquared() > 0.25) {
+                            Vector horizontalPull = towardOrb.normalize()
+                                    .multiply(Math.min(0.42, 0.12 + tick * 0.0025));
+                            Vector current = target.getVelocity();
+                            target.setVelocity(new Vector(horizontalPull.getX(),
+                                    current.getY(), horizontalPull.getZ()));
+                        }
                         if (tick % 3 == 0) {
-                            world.spawnParticle(Particle.SQUID_INK, orbit.clone().add(0, .7, 0),
-                                    1, .06, .10, .06, 0);
+                            world.spawnParticle(Particle.SQUID_INK,
+                                    target.getLocation().add(0, .7, 0), 1, .06, .10, .06, 0);
                         }
                     }
                 }
@@ -957,9 +954,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 tick++;
 
                 if (tick >= 400 && blockIndex >= blocks.size() && flyingBlocks.isEmpty()) {
-                    for (Player target : caught) {
-                        if (target.isOnline()) target.setGravity(true);
-                    }
+                    // Targets keep normal gravity throughout the pull.
                     cancel();
                 }
             }
@@ -972,10 +967,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return;
         }
         if (!ready(p, "tempest-sky-dash", 10)) return;
-        // Dash along the exact direction the player is looking, including pitch.
-        // Looking straight up launches upward; looking straight down launches downward.
-        Vector direction = p.getEyeLocation().getDirection().normalize().multiply(1.85);
-        p.setVelocity(direction);
+        // A sharp, short Puff-Gem-style burst along the exact 3D look direction.
+        Vector direction = p.getEyeLocation().getDirection().normalize();
+        Vector velocity = p.getVelocity().multiply(0.18).add(direction.multiply(2.35));
+        p.setVelocity(velocity);
         p.setFallDistance(0);
         UUID dashId = p.getUniqueId();
         tempestDashPending.add(dashId);
@@ -993,12 +988,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 }
             }
         }.runTaskTimer(this, 1L, 1L);
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, .8f, 1.25f);
-        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 7, .16, .14, .16, .025);
-        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 8, .20, .24, .20, .035);
-        p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 4, .16, .20, .16, .02);
-        float windPitch = 0.75f + (float) Math.random() * 0.9f;
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, windPitch);
+        Location puff = p.getLocation().clone().add(0, 0.65, 0);
+        Vector trail = direction.clone().multiply(-0.55);
+        p.getWorld().playSound(puff, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, 1.15f);
+        p.getWorld().playSound(puff, Sound.ENTITY_BREEZE_SHOOT, .75f, 1.45f);
+        p.getWorld().spawnParticle(Particle.CLOUD, puff, 14, .22, .18, .22, .045);
+        p.getWorld().spawnParticle(Particle.CLOUD, puff.clone().add(trail), 9, .16, .14, .16, .025);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, puff, 5, .12, .16, .12, .025);
+        p.getWorld().spawnParticle(Particle.GUST, puff, 1, .04, .04, .04, 0);
     }
 
     private void throwHarpoon(Player p) {
@@ -1070,97 +1067,55 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void tidalCrash(Player p) {
         if (!ready(p, "tidal-crash", 18)) return;
-        Vector direction = p.getLocation().getDirection().setY(0).normalize();
-        if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-        Location center = p.getLocation().clone().add(direction.multiply(4.0)).add(0, .5, 0);
+
+        // A grounded water shockwave replaces the floating tornado.
         World world = p.getWorld();
+        Location origin = p.getLocation().clone().add(0, 0.15, 0);
+        world.playSound(origin, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, .8f);
+        world.playSound(origin, Sound.ENTITY_PLAYER_SPLASH, .9f, .7f);
+        world.spawnParticle(Particle.SPLASH, origin, 18, .35, .08, .35, .04);
+        world.spawnParticle(Particle.BUBBLE, origin, 10, .28, .08, .28, .025);
 
-        // Catch entities in the whirlpool area around its center, not only in a narrow look cone.
-        List<LivingEntity> caught = new ArrayList<>();
-        Map<UUID, Boolean> gravityStates = new HashMap<>();
-        for (Entity entity : world.getNearbyEntities(center, 5.5, 4.5, 5.5)) {
-            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()) continue;
-            caught.add(target);
-            gravityStates.put(target.getUniqueId(), target.hasGravity());
-            target.setGravity(false);
-            target.setFallDistance(0);
-            target.damage(41.67, p);
-        }
-
-        world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, 1.2f, .7f);
-        world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.2f, .65f);
-        world.spawnParticle(Particle.FLASH, center, 1);
-
-        // Five-second vertical water tornado. Targets orbit the center and remain suspended.
+        Set<UUID> hit = new HashSet<>();
         new BukkitRunnable() {
             int tick = 0;
-            final Map<UUID, Double> angles = new HashMap<>();
+            double previousRadius = 0.8;
 
             @Override public void run() {
-                if (tick >= 100 || !p.isOnline() || !world.equals(p.getWorld())) {
-                    for (LivingEntity target : caught) {
-                        if (target.isValid() && !target.isDead()) {
-                            target.setGravity(gravityStates.getOrDefault(target.getUniqueId(), true));
-                            target.setVelocity(new Vector(0, .12, 0));
-                            target.setFallDistance(0);
-                        }
-                    }
+                if (!p.isOnline() || !p.getWorld().equals(world) || tick >= 10) {
                     cancel();
                     return;
                 }
-
-                // Four dense spiral arms, rising from the base to the top of the funnel.
-                for (int arm = 0; arm < 2; arm++) {
-                    for (int layer = 0; layer < 8; layer++) {
-                        double angle = tick * .19 + arm * (Math.PI / 2.0) + layer * .24;
-                        double radius = 2.8 - layer * .20;
-                        double y = layer * .38 + (tick % 10) * .035;
-                        Location point = center.clone().add(Math.cos(angle) * radius, y,
-                                Math.sin(angle) * radius);
-                        world.spawnParticle(Particle.SPLASH, point, 2, .07, .08, .07, .008);
-                        world.spawnParticle(Particle.BUBBLE, point, 2, .06, .07, .06, .008);
-                        if (layer % 2 == 0) world.spawnParticle(Particle.CLOUD, point, 1, .04, .05, .04, .003);
-                    }
-                }
-                world.spawnParticle(Particle.BUBBLE_COLUMN_UP, center.clone().add(0, 1.0, 0),
-                        8, .35, .45, .35, .015);
-                world.spawnParticle(Particle.SPLASH, center.clone().add(0, .15, 0),
-                        12, .65, .06, .65, .015);
-                world.spawnParticle(Particle.DRIPPING_WATER, center.clone().add(0, 2.0, 0),
-                        4, .5, .45, .5, .003);
-
-                Iterator<LivingEntity> iterator = caught.iterator();
-                while (iterator.hasNext()) {
-                    LivingEntity target = iterator.next();
-                    if (!target.isValid() || target.isDead() || !target.getWorld().equals(world)) {
-                        iterator.remove();
-                        continue;
-                    }
-                    double angle = angles.getOrDefault(target.getUniqueId(),
-                            Math.atan2(target.getLocation().getZ() - center.getZ(),
-                                    target.getLocation().getX() - center.getX()));
-                    angle += .30;
-                    angles.put(target.getUniqueId(), angle);
-                    double radius = Math.max(.7, Math.min(2.8, target.getLocation().distance(center) * .72));
-                    double height = .8 + (tick / 100.0) * 3.2;
-                    Location orbit = center.clone().add(Math.cos(angle) * radius, height,
+                double radius = 1.0 + tick * 0.55;
+                for (int point = 0; point < 32; point++) {
+                    double angle = (Math.PI * 2.0 * point) / 32.0;
+                    Location particle = origin.clone().add(Math.cos(angle) * radius, 0.12,
                             Math.sin(angle) * radius);
-                    Vector movement = orbit.toVector().subtract(target.getLocation().toVector())
-                            .multiply(.32);
-                    movement.setY(Math.max(.16, Math.min(.42, .20 + (height - target.getLocation().getY()
-                            + center.getY()) * .08)));
-                    target.setVelocity(movement);
-                    target.setFallDistance(0);
-                    if (tick % 5 == 0) {
-                        Location splashAt = target.getLocation().add(0, .8, 0);
-                        world.spawnParticle(Particle.SPLASH, splashAt, 5, .16, .20, .16, .012);
-                        world.spawnParticle(Particle.BUBBLE, splashAt, 3, .12, .18, .12, .01);
+                    world.spawnParticle(Particle.SPLASH, particle, 1, .03, .04, .03, .005);
+                    if (point % 2 == 0) {
+                        world.spawnParticle(Particle.BUBBLE, particle, 1, .02, .03, .02, .003);
                     }
                 }
-
-                if (tick % 20 == 0) {
-                    world.playSound(center, Sound.ENTITY_PLAYER_SPLASH, .9f, .6f + tick * .004f);
+                for (Entity entity : world.getNearbyEntities(origin, radius + .7, 1.8, radius + .7)) {
+                    if (!(entity instanceof Player target) || target.equals(p) || target.isDead()
+                            || hit.contains(target.getUniqueId())) continue;
+                    double distance = target.getLocation().distance(origin);
+                    if (distance < previousRadius - .8 || distance > radius + .65) continue;
+                    hit.add(target.getUniqueId());
+                    target.damage(8.0, p);
+                    Vector outward = target.getLocation().toVector().subtract(origin.toVector());
+                    outward.setY(0);
+                    if (outward.lengthSquared() < 0.001) outward = p.getLocation().getDirection().setY(0);
+                    if (outward.lengthSquared() > 0.001) {
+                        Vector push = outward.normalize().multiply(.85);
+                        push.setY(Math.min(0.08, target.getVelocity().getY()));
+                        target.setVelocity(new Vector(push.getX(), push.getY(), push.getZ()));
+                    }
+                    world.spawnParticle(Particle.SPLASH,
+                            target.getLocation().add(0, .8, 0), 7, .18, .20, .18, .02);
+                    world.playSound(target.getLocation(), Sound.ENTITY_PLAYER_SPLASH, .8f, 1.2f);
                 }
+                previousRadius = radius;
                 tick++;
             }
         }.runTaskTimer(this, 0L, 1L);
