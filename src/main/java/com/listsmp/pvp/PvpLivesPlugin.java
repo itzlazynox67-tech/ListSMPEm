@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class PvpLivesPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
     private final Map<UUID, Integer> lives = new HashMap<>();
