@@ -30,6 +30,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
     private final Map<String, Integer> doomcleaverCombos = new ConcurrentHashMap<>();
     private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
+    private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private final Map<UUID, Float> frozenWalkSpeeds = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
@@ -235,6 +236,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
                 ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III, Breach IV",
+                ChatColor.GRAY + "Cooldown: " + ChatColor.YELLOW + "10 seconds (resets on a successful smash; a miss starts the cooldown)",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         mace.setItemMeta(meta);
@@ -449,6 +451,22 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler(ignoreCancelled = true)
+    public void onTempestSmashHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attacker)
+                || !(e.getEntity() instanceof Player)
+                || !e.getCause().name().equalsIgnoreCase("MACE_SMASH")) return;
+        ItemStack weapon = attacker.getInventory().getItemInMainHand();
+        if (weapon.getType() != Material.MACE || !isCustomWeapon(weapon)
+                || !hasWeaponName(weapon, "TEMPEST")) return;
+
+        // A successful smash during the current dash chain refunds the dash cooldown.
+        if (tempestDashPending.remove(attacker.getUniqueId())) {
+            cooldowns.remove(attacker.getUniqueId() + ":tempest-sky-dash");
+            attacker.sendActionBar(ChatColor.AQUA + "TEMPEST smash connected — Sky Dash reset!");
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void onDoomcleaverHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
                 || !(e.getEntity() instanceof Player target)) return;
@@ -598,9 +616,26 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage(ChatColor.GRAY + "This mace has no dash enchantment.");
             return;
         }
+        if (!ready(p, "tempest-sky-dash", 10)) return;
         Vector direction = p.getEyeLocation().getDirection().normalize().multiply(1.85);
         p.setVelocity(direction);
         p.setFallDistance(0);
+        UUID dashId = p.getUniqueId();
+        tempestDashPending.add(dashId);
+        // If the player lands without a MACE_SMASH hit, leave the 10-second cooldown intact.
+        new BukkitRunnable() {
+            int ticks = 0;
+            @Override public void run() {
+                if (!p.isOnline() || !tempestDashPending.contains(dashId) || ticks++ >= 60) {
+                    cancel();
+                    return;
+                }
+                if (ticks > 2 && p.isOnGround()) {
+                    tempestDashPending.remove(dashId);
+                    cancel();
+                }
+            }
+        }.runTaskTimer(this, 1L, 1L);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, .8f, 1.25f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 22, .3, .25, .3, .08);
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 28, .45, .5, .45, .12);
