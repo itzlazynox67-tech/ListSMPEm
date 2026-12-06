@@ -32,6 +32,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> bowCharged = new ConcurrentHashMap<>();
     private final Map<String, Integer> doomcleaverCombos = new ConcurrentHashMap<>();
     private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
+    private final Map<UUID, Double> doomcleaverStoredDamage = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> doomcleaverDamageWindowEnd = new ConcurrentHashMap<>();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
@@ -359,7 +361,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
                 "VOID SLASH", "One enormous crescent slash  •  Sneak + right-click  •  12s cooldown"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
-                "SWORD + AXE HYBRID", "Sword-speed attacks and sweeping damage  •  Keeps axe damage and shield-stunning  •  No active ability"));
+                "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
                 "WATER TORNADO", "Pulls nearby targets into a floating water tornado  •  18s cooldown"));
@@ -476,6 +478,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
                 if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
             }
+            case NETHERITE_AXE -> {
+                if (hasWeaponName(item, "DOOMCLEAVER")) activateDoomcleaver(p);
+            }
             case MACE -> skyDash(p, item);
             case TRIDENT -> {
                 if (p.isSneaking()) {
@@ -517,12 +522,64 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler(ignoreCancelled = true)
+    public void onDoomcleaverDamageTaken(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player player)) return;
+        UUID id = player.getUniqueId();
+        long until = doomcleaverDamageWindowEnd.getOrDefault(id, 0L);
+        long now = System.currentTimeMillis();
+        if (until <= now) {
+            doomcleaverDamageWindowEnd.remove(id);
+            doomcleaverStoredDamage.remove(id);
+            return;
+        }
+        double damage = e.getFinalDamage();
+        if (damage > 0.0) doomcleaverStoredDamage.merge(id, damage, Double::sum);
+    }
+
+    private void activateDoomcleaver(Player player) {
+        if (!ready(player, "doomcleaver-damage-return", 120)) return;
+        UUID id = player.getUniqueId();
+        doomcleaverStoredDamage.put(id, 0.0);
+        doomcleaverDamageWindowEnd.put(id, System.currentTimeMillis() + 5000L);
+        player.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
+                + ChatColor.RED + "DAMAGE RETURN ACTIVE — take damage, then strike within 5 seconds!");
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, .8f, .75f);
+        player.getWorld().spawnParticle(Particle.CRIT, player.getLocation().add(0, 1, 0),
+                24, .45, .65, .45, .12);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (doomcleaverDamageWindowEnd.getOrDefault(id, 0L) <= System.currentTimeMillis()) {
+                doomcleaverDamageWindowEnd.remove(id);
+                doomcleaverStoredDamage.remove(id);
+                if (player.isOnline()) player.sendActionBar(ChatColor.GRAY + "DOOMCLEAVER: Damage window ended.");
+            }
+        }, 100L);
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void onDoomcleaverHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
                 || !(e.getEntity() instanceof Player target)) return;
         ItemStack weapon = attacker.getInventory().getItemInMainHand();
         if (weapon.getType() != Material.NETHERITE_AXE
                 || !isCustomWeapon(weapon) || !hasWeaponName(weapon, "DOOMCLEAVER")) return;
+
+        UUID attackerId = attacker.getUniqueId();
+        long damageWindowEnd = doomcleaverDamageWindowEnd.getOrDefault(attackerId, 0L);
+        if (damageWindowEnd > System.currentTimeMillis()) {
+            double storedDamage = doomcleaverStoredDamage.getOrDefault(attackerId, 0.0);
+            if (storedDamage > 0.0) {
+                // Consume before applying bonus damage so the reflected hit cannot trigger itself.
+                doomcleaverDamageWindowEnd.remove(attackerId);
+                doomcleaverStoredDamage.remove(attackerId);
+                target.damage(storedDamage, attacker);
+                attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
+                        + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
+                        + " damage to " + target.getName() + "!");
+                target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
+                        30, .45, .65, .45, .16);
+                target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .65f);
+            }
+        }
 
         // Keep a custom axe hit from silently becoming a zero-damage hit.
         // Only apply this fallback when another modifier has reduced the raw hit to zero;
