@@ -41,7 +41,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
-    private final Map<UUID, Float> frozenWalkSpeeds = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private int startingLives = 2;
@@ -693,16 +692,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         UUID id = target.getUniqueId();
         if (frozenPlayers.containsKey(id)) return;
         frozenPlayers.put(id, target.getLocation().clone());
-        frozenWalkSpeeds.put(id, target.getWalkSpeed());
-        target.setWalkSpeed(0.0f);
+        // Do not alter walk speed or movement attributes: those can remain stuck
+        // if another plugin changes them during the freeze.
         target.setVelocity(new Vector(0, 0, 0));
-        target.setFreezeTicks(200);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             frozenPlayers.remove(id);
-            Float oldSpeed = frozenWalkSpeeds.remove(id);
             if (target.isOnline()) {
-                target.setWalkSpeed(oldSpeed == null ? 0.2f : oldSpeed);
-                target.setFreezeTicks(0);
                 target.setVelocity(new Vector(0, 0, 0));
                 target.sendMessage(ChatColor.GREEN + "You can move again.");
             }
