@@ -4,6 +4,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
@@ -456,7 +457,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     public void onTempestSmashHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
                 || !(e.getEntity() instanceof Player)
-                || !e.getCause().name().equalsIgnoreCase("MACE_SMASH")) return;
+                || !DamageType.MACE_SMASH.equals(e.getDamageSource().getDamageType())) return;
         ItemStack weapon = attacker.getInventory().getItemInMainHand();
         if (weapon.getType() != Material.MACE || !isCustomWeapon(weapon)
                 || !hasWeaponName(weapon, "TEMPEST")) return;
