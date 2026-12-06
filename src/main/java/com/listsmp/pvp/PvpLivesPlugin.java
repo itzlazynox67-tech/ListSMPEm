@@ -374,7 +374,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
-                "VOID SLASH", "One enormous crescent slash  •  Sneak + right-click  •  12s cooldown"));
+                "CLEAN SLICE / DARKNESS DOMAIN", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: Darkness level 255 in 15 blocks for 60s (20s cooldown)"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
                 "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
@@ -771,84 +771,71 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private void fireVoidbreakerSlice(Player p, boolean cleanSlice) {
-        String ability = cleanSlice ? "voidbreaker-clean-slice" : "voidbreaker-slice";
-        int cooldownSeconds = cleanSlice ? 300 : 20;
-        if (!ready(p, ability, cooldownSeconds)) return;
+        if (cleanSlice) {
+            if (!ready(p, "voidbreaker-clean-slice", 80)) return;
 
-        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
-                + (cleanSlice ? ChatColor.RED + "CLEAN SLICE!" : ChatColor.WHITE + "VOID SLICE!"));
-        World world = p.getWorld();
-        Vector direction = p.getEyeLocation().getDirection().normalize();
-        Location start = p.getEyeLocation().clone().add(direction.clone().multiply(1.0));
-        world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, cleanSlice ? 0.55f : 0.8f);
+            p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.RED + "CLEAN SLICE!");
+            World world = p.getWorld();
+            Vector direction = p.getEyeLocation().getDirection().normalize();
+            Location start = p.getEyeLocation().clone().add(direction.clone().multiply(1.0));
+            world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 0.55f);
 
-        new BukkitRunnable() {
-            Location point = start.clone();
-            int travelTicks = 0;
+            new BukkitRunnable() {
+                Location point = start.clone();
+                int travelTicks = 0;
 
-            @Override public void run() {
-                if (!p.isOnline() || !p.getWorld().equals(world) || travelTicks++ >= 24) {
-                    cancel();
-                    return;
-                }
+                @Override public void run() {
+                    if (!p.isOnline() || !p.getWorld().equals(world) || travelTicks++ >= 24) {
+                        cancel();
+                        return;
+                    }
+                    point.add(direction.clone().multiply(1.15));
+                    Vector side = new Vector(-direction.getZ(), 0, direction.getX());
+                    if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
+                    side.normalize();
 
-                point.add(direction.clone().multiply(1.15));
-                Vector side = new Vector(-direction.getZ(), 0, direction.getX());
-                if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
-                side.normalize();
+                    for (int arc = -3; arc <= 3; arc++) {
+                        Location particle = point.clone().add(side.clone().multiply(arc * .22));
+                        world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
+                        world.spawnParticle(Particle.CRIT, particle, 3, .06, .08, .06, .025);
+                    }
+                    world.spawnParticle(Particle.END_ROD, point, 3, .04, .06, .04, .005);
 
-                // Standard slices carve their path; the clean slice leaves terrain untouched.
-                if (!cleanSlice) {
-                    for (int width = -1; width <= 1; width++) {
-                        for (int height = -1; height <= 1; height++) {
-                            Location cut = point.clone()
-                                    .add(side.clone().multiply(width * 0.65))
-                                    .add(0, height * 0.65, 0);
-                            org.bukkit.block.Block block = cut.getBlock();
-                            Material material = block.getType();
-                            if (material.isAir() || material == Material.BEDROCK
-                                    || material == Material.BARRIER
-                                    || material == Material.END_PORTAL
-                                    || material == Material.END_PORTAL_FRAME
-                                    || material == Material.COMMAND_BLOCK
-                                    || material == Material.CHAIN_COMMAND_BLOCK
-                                    || material == Material.REPEATING_COMMAND_BLOCK
-                                    || material == Material.STRUCTURE_BLOCK
-                                    || material == Material.JIGSAW) continue;
-                            block.setType(Material.AIR, false);
-                        }
+                    for (Entity entity : world.getNearbyEntities(point, .85, .9, .85)) {
+                        if (!(entity instanceof Player target) || target == p || target.isDead()) continue;
+                        // Fixed 7-heart health loss, unaffected by armor or Resistance.
+                        target.setNoDamageTicks(0);
+                        target.setHealth(Math.max(0.0, target.getHealth() - 14.0));
+                        target.setVelocity(target.getVelocity().add(direction.clone().multiply(.55)).setY(.12));
+                        world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0),
+                                14, .3, .45, .3, .02);
+                        world.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .55f);
+                        cancel();
+                        return;
                     }
                 }
+            }.runTaskTimer(this, 0L, 1L);
+            return;
+        }
 
-                for (int arc = -3; arc <= 3; arc++) {
-                    Location particle = point.clone().add(side.clone().multiply(arc * .22));
-                    world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
-                    world.spawnParticle(Particle.CRIT, particle, cleanSlice ? 3 : 2,
-                            .06, .08, .06, .025);
-                }
-                world.spawnParticle(Particle.END_ROD, point, cleanSlice ? 3 : 1,
-                        .04, .06, .04, .005);
-
-                for (Entity entity : world.getNearbyEntities(point, .85, .9, .85)) {
-                    if (!(entity instanceof Player target) || target == p || target.isDead()) continue;
-
-                    // Apply fixed health loss directly so armor, Protection, and Resistance
-                    // cannot reduce the requested slice damage.
-                    double damage = cleanSlice ? 14.0 : 6.0;
-                    target.setNoDamageTicks(0);
-                    target.setHealth(Math.max(0.0, target.getHealth() - damage));
-                    target.setVelocity(target.getVelocity()
-                            .add(direction.clone().multiply(cleanSlice ? .55 : .35)).setY(.12));
-                    world.spawnParticle(Particle.SWEEP_ATTACK,
-                            target.getLocation().add(0, 1, 0), cleanSlice ? 14 : 8,
-                            .3, .45, .3, .02);
-                    world.playSound(target.getLocation(),
-                            Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, cleanSlice ? .55f : .8f);
-                    cancel();
-                    return;
-                }
-            }
-        }.runTaskTimer(this, 0L, 1L);
+        // Darkness Domain: affect every other player within 15 blocks for 60 seconds.
+        if (!ready(p, "voidbreaker-darkness-domain", 20)) return;
+        World world = p.getWorld();
+        Location center = p.getLocation();
+        int affected = 0;
+        for (Player target : world.getPlayers()) {
+            if (target.equals(p) || target.getLocation().distanceSquared(center) > 225.0) continue;
+            target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 1200, 254, false, true, true));
+            target.getWorld().spawnParticle(Particle.SMOKE, target.getLocation().add(0, 1, 0),
+                    18, .45, .7, .45, .015);
+            affected++;
+        }
+        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "DARKNESS DOMAIN");
+        p.sendMessage(ChatColor.DARK_PURPLE + "Darkness Domain affected " + affected
+                + " player(s) within 15 blocks for 60 seconds.");
+        world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .65f, .65f);
+        world.spawnParticle(Particle.SQUID_INK, center.clone().add(0, 1, 0),
+                45, 4.0, 1.2, 4.0, .08);
     }
 
     private void skyDash(Player p, ItemStack item) {
