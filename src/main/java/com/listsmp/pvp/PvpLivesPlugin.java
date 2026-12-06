@@ -706,7 +706,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             target.getWorld().spawnParticle(Particle.CRIT,
                                     target.getLocation().add(0, 1, 0), 3, .12, .18, .12, .01);
                         }
-                    }.runTaskTimer(this, 0L, 2L);
+                    }.runTaskTimer(PvpLivesPlugin.this, 0L, 2L);
 
                     cancel();
                     return;
