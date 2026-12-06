@@ -34,6 +34,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private final Map<UUID, Float> frozenWalkSpeeds = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
@@ -74,19 +75,15 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             || player.getGameMode() == GameMode.SPECTATOR
                             || !hasTempestAnywhere(player)) {
                         tempestDoubleJumpUsed.remove(id);
-                        if (player.getAllowFlight() && player.getGameMode() != GameMode.CREATIVE
-                                && player.getGameMode() != GameMode.SPECTATOR) {
-                            player.setAllowFlight(false);
-                        }
+                        if (tempestFlightGranted.remove(id)) player.setAllowFlight(false);
                         continue;
                     }
                     if (player.isOnGround()) {
                         tempestDoubleJumpUsed.remove(id);
-                        player.setAllowFlight(false);
-                    } else if (!tempestDoubleJumpUsed.contains(id)) {
+                        if (tempestFlightGranted.remove(id)) player.setAllowFlight(false);
+                    } else if (!tempestDoubleJumpUsed.contains(id) && !player.getAllowFlight()) {
                         player.setAllowFlight(true);
-                    } else {
-                        player.setAllowFlight(false);
+                        tempestFlightGranted.add(id);
                     }
                 }
             }
@@ -445,6 +442,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         e.setCancelled(true);
         player.setFlying(false);
         player.setAllowFlight(false);
+        tempestFlightGranted.remove(player.getUniqueId());
         tempestDoubleJumpUsed.add(player.getUniqueId());
         Vector velocity = player.getVelocity();
         velocity.setY(0.82);
