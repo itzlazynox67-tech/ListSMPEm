@@ -253,8 +253,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.DENSITY, 5, true);
         meta.addEnchant(Enchantment.WIND_BURST, 3, true);
-        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-        meta.addEnchant(Enchantment.MENDING, 1, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
@@ -281,8 +279,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 meta.addEnchant(Enchantment.LOOTING, 3, true);
                 meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
                 meta.addEnchant(Enchantment.KNOCKBACK, 1, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             case DIAMOND_AXE, NETHERITE_AXE -> {
                 meta.addEnchant(Enchantment.SHARPNESS, 20, true);
@@ -291,8 +287,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
                 meta.addEnchant(Enchantment.LOOTING, 3, true);
                 meta.addEnchant(Enchantment.KNOCKBACK, 1, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
                 // Match netherite sword swing speed while retaining native axe hit damage
                 // and vanilla shield disabling.
                 meta.addAttributeModifier(org.bukkit.attribute.Attribute.ATTACK_SPEED,
@@ -304,32 +298,23 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             case NETHERITE_SPEAR -> {
                 meta.addEnchant(Enchantment.SHARPNESS, 5, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             case TRIDENT -> {
                 meta.addEnchant(Enchantment.RIPTIDE, 3, true);
                 meta.addEnchant(Enchantment.IMPALING, 5, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             case BOW -> {
                 meta.addEnchant(Enchantment.POWER, 5, true);
                 meta.addEnchant(Enchantment.PUNCH, 2, true);
                 meta.addEnchant(Enchantment.FLAME, 1, true);
                 meta.addEnchant(Enchantment.INFINITY, 1, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
             }
             case CROSSBOW -> {
                 meta.addEnchant(Enchantment.QUICK_CHARGE, 3, true);
                 meta.addEnchant(Enchantment.MULTISHOT, 1, true);
                 meta.addEnchant(Enchantment.INFINITY, 1, true);
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             case SHIELD -> {
-                meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-                meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             default -> { }
         }
