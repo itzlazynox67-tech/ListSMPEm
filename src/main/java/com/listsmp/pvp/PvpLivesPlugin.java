@@ -804,10 +804,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     for (Entity entity : world.getNearbyEntities(point, .85, .9, .85)) {
                         if (!(entity instanceof Player target) || target == p || target.isDead()) continue;
                         // Route ability damage through Bukkit's damage pipeline so Totems of Undying can activate.
-                        // This is a 7-heart raw hit; vanilla armor and damage protection apply normally.
+                        // Massive raw hit: enough to overwhelm normal armor, while still using
+                        // Bukkit's damage pipeline so a Totem of Undying can save the target.
                         target.setNoDamageTicks(0);
                         target.setLastDamage(0.0);
-                        target.damage(14.0, p);
+                        target.damage(1000.0, p);
                         target.setVelocity(target.getVelocity().add(direction.clone().multiply(.55)).setY(.12));
                         world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0),
                                 14, .3, .45, .3, .02);
