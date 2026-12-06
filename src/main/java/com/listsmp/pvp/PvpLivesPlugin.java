@@ -374,7 +374,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
-                "CLEAN SLICE / VOID PULL", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: pulls players and consumes up to 1,000 blocks in 40 blocks; Wither + blindness (2-minute cooldown)"));
+                "CLEAN SLICE / VOID PULL", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: pulls players and visibly draws up to 1,000 blocks into a dark orb; traps players for 20 seconds in a 40-block radius (2-minute cooldown)"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
                 "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
@@ -818,7 +818,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return;
         }
 
-        // VOID PULL: draw nearby players and terrain inward, then consume the terrain.
+        // VOID PULL: pull nearby players and visible block displays into a compact void orb.
         if (!ready(p, "voidbreaker-void-pull", 120)) return;
         World world = p.getWorld();
         Location center = p.getLocation().clone();
@@ -829,13 +829,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (target.equals(p) || target.isDead()
                     || target.getLocation().distanceSquared(center) > radius * radius) continue;
             caught.add(target);
-            target.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 200, 1, false, true, true));
-            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 200, 0, false, true, true));
-            target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 200, 0, false, true, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 400, 1, false, true, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 400, 0, false, true, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 400, 0, false, true, true));
         }
 
-        // Snapshot ordinary solid blocks before removing them. Tile entities and protected
-        // world-critical blocks are intentionally excluded to avoid deleting containers or infrastructure.
+        // Snapshot ordinary solid blocks; protected and container blocks are skipped.
         List<Location> blocks = new ArrayList<>();
         int minX = center.getBlockX() - 40, maxX = center.getBlockX() + 40;
         int minY = Math.max(world.getMinHeight(), center.getBlockY() - 40);
@@ -864,8 +863,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
 
         p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "VOID PULL!");
-        p.sendMessage(ChatColor.DARK_PURPLE + "VOID PULL consumed " + blocks.size()
-                + " blocks and caught " + caught.size() + " player(s).");
+        p.sendMessage(ChatColor.DARK_PURPLE + "VOID PULL: " + blocks.size()
+                + " blocks pulled, " + caught.size() + " player(s) trapped for 20 seconds.");
         world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .9f, .55f);
         world.spawnParticle(Particle.SQUID_INK, center.clone().add(0, 1, 0),
                 90, 2.0, 1.5, 2.0, .08);
@@ -873,39 +872,80 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         new BukkitRunnable() {
             int tick = 0;
             int blockIndex = 0;
+            final List<BlockDisplay> flyingBlocks = new ArrayList<>();
+            final Location orbCenter = center.clone().add(0, 1.0, 0);
+
             @Override public void run() {
-                if (!p.isOnline() || !p.getWorld().equals(world) || tick >= 20) {
+                if (!p.isOnline() || !p.getWorld().equals(world)) {
+                    for (BlockDisplay display : flyingBlocks) if (display.isValid()) display.remove();
+                    for (Player target : caught) {
+                        if (target.isOnline()) target.setGravity(true);
+                    }
                     cancel();
                     return;
                 }
-                Location pullCenter = p.getLocation().add(0, 1.0, 0);
-                for (Player target : caught) {
-                    if (!target.isOnline() || target.isDead() || !target.getWorld().equals(world)) continue;
-                    Vector pull = pullCenter.toVector().subtract(target.getLocation().add(0, .8, 0).toVector());
-                    if (pull.lengthSquared() > .01) {
-                        pull.normalize().multiply(.75);
-                        pull.setY(Math.max(.12, pull.getY() + .18));
-                        target.setVelocity(pull);
+
+                // Keep every caught player locked inside the compact orb for the full 20 seconds.
+                if (tick < 400) {
+                    for (Player target : caught) {
+                        if (!target.isOnline() || target.isDead() || !target.getWorld().equals(world)) continue;
+                        Location locked = orbCenter.clone().add(0, .15, 0);
+                        target.setGravity(false);
+                        target.setFallDistance(0);
+                        target.setVelocity(new Vector(0, 0, 0));
+                        target.teleport(locked);
+                        world.spawnParticle(Particle.SQUID_INK, locked.clone().add(0, .9, 0),
+                                5, .35, .5, .35, .01);
                     }
                 }
 
-                // Consume a limited batch each tick to avoid a single server-thread spike.
+                // Turn actual world blocks into BlockDisplay entities and pull them visibly into the orb.
                 int processed = 0;
-                while (blockIndex < blocks.size() && processed++ < 50) {
+                while (blockIndex < blocks.size() && processed++ < 25) {
                     Location blockLocation = blocks.get(blockIndex++);
                     org.bukkit.block.Block block = world.getBlockAt(blockLocation);
                     if (block.getType().isAir() || block.getState() instanceof org.bukkit.block.TileState) continue;
-                    org.bukkit.block.data.BlockData data = block.getBlockData();
-                    world.spawnParticle(Particle.BLOCK, blockLocation.clone().add(.5, .5, .5),
-                            3, .22, .22, .22, data);
+                    org.bukkit.block.data.BlockData data = block.getBlockData().clone();
+                    BlockDisplay display = world.spawn(blockLocation.clone().add(.5, .5, .5),
+                            BlockDisplay.class, entity -> {
+                                entity.setBlock(data);
+                                entity.setGravity(false);
+                                entity.setInvulnerable(true);
+                                entity.setPersistent(false);
+                                entity.setInterpolationDuration(2);
+                                entity.setTeleportDuration(2);
+                            });
+                    flyingBlocks.add(display);
                     block.setType(Material.AIR, false);
                 }
 
-                Location orb = p.getLocation().add(0, 1.2, 0);
-                world.spawnParticle(Particle.SQUID_INK, orb, 24, .45, .45, .45, .025);
-                world.spawnParticle(Particle.SMOKE, orb, 18, .35, .35, .35, .015);
-                world.spawnParticle(Particle.PORTAL, orb, 28, .55, .55, .55, .08);
+                Iterator<BlockDisplay> displayIterator = flyingBlocks.iterator();
+                while (displayIterator.hasNext()) {
+                    BlockDisplay display = displayIterator.next();
+                    if (!display.isValid()) {
+                        displayIterator.remove();
+                        continue;
+                    }
+                    Vector towardOrb = orbCenter.toVector().subtract(display.getLocation().toVector());
+                    if (towardOrb.lengthSquared() < 1.0) {
+                        display.remove();
+                        displayIterator.remove();
+                    } else {
+                        display.teleport(display.getLocation().add(towardOrb.multiply(.18)));
+                    }
+                }
+
+                world.spawnParticle(Particle.SQUID_INK, orbCenter, 30, .55, .65, .55, .025);
+                world.spawnParticle(Particle.SMOKE, orbCenter, 22, .45, .5, .45, .02);
+                world.spawnParticle(Particle.PORTAL, orbCenter, 32, .6, .6, .6, .08);
                 tick++;
+
+                if (tick >= 400 && blockIndex >= blocks.size() && flyingBlocks.isEmpty()) {
+                    for (Player target : caught) {
+                        if (target.isOnline()) target.setGravity(true);
+                    }
+                    cancel();
+                }
             }
         }.runTaskTimer(this, 0L, 1L);
     }
