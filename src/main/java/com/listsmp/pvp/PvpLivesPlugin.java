@@ -374,7 +374,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
-                "CLEAN SLICE / DARKNESS DOMAIN", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: Darkness level 255 in 15 blocks for 60s (20s cooldown)"));
+                "CLEAN SLICE / VOID PULL", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: pulls players and consumes up to 1,000 blocks in 15 blocks; Wither + blindness (2-minute cooldown)"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
                 "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
@@ -818,24 +818,96 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return;
         }
 
-        // Darkness Domain: affect every other player within 15 blocks for 60 seconds.
-        if (!ready(p, "voidbreaker-darkness-domain", 20)) return;
+        // VOID PULL: draw nearby players and terrain inward, then consume the terrain.
+        if (!ready(p, "voidbreaker-void-pull", 120)) return;
         World world = p.getWorld();
-        Location center = p.getLocation();
-        int affected = 0;
+        Location center = p.getLocation().clone();
+        final double radius = 15.0;
+        final int maxBlocks = 1000;
+        List<Player> caught = new ArrayList<>();
         for (Player target : world.getPlayers()) {
-            if (target.equals(p) || target.getLocation().distanceSquared(center) > 225.0) continue;
-            target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 1200, 254, false, true, true));
-            target.getWorld().spawnParticle(Particle.SMOKE, target.getLocation().add(0, 1, 0),
-                    18, .45, .7, .45, .015);
-            affected++;
+            if (target.equals(p) || target.isDead()
+                    || target.getLocation().distanceSquared(center) > radius * radius) continue;
+            caught.add(target);
+            target.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 200, 1, false, true, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 200, 0, false, true, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 200, 0, false, true, true));
         }
-        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "DARKNESS DOMAIN");
-        p.sendMessage(ChatColor.DARK_PURPLE + "Darkness Domain affected " + affected
-                + " player(s) within 15 blocks for 60 seconds.");
-        world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .65f, .65f);
+
+        // Snapshot ordinary solid blocks before removing them. Tile entities and protected
+        // world-critical blocks are intentionally excluded to avoid deleting containers or infrastructure.
+        List<Location> blocks = new ArrayList<>();
+        int minX = center.getBlockX() - 15, maxX = center.getBlockX() + 15;
+        int minY = Math.max(world.getMinHeight(), center.getBlockY() - 15);
+        int maxY = Math.min(world.getMaxHeight() - 1, center.getBlockY() + 15);
+        int minZ = center.getBlockZ() - 15, maxZ = center.getBlockZ() + 15;
+        outer:
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    double dx = x + .5 - center.getX();
+                    double dy = y + .5 - center.getY();
+                    double dz = z + .5 - center.getZ();
+                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                    org.bukkit.block.Block block = world.getBlockAt(x, y, z);
+                    Material material = block.getType();
+                    if (!material.isSolid() || block.getState() instanceof org.bukkit.block.TileState
+                            || material == Material.BEDROCK || material == Material.BARRIER
+                            || material == Material.END_PORTAL || material == Material.END_PORTAL_FRAME
+                            || material == Material.COMMAND_BLOCK || material == Material.CHAIN_COMMAND_BLOCK
+                            || material == Material.REPEATING_COMMAND_BLOCK || material == Material.STRUCTURE_BLOCK
+                            || material == Material.JIGSAW) continue;
+                    blocks.add(block.getLocation());
+                    if (blocks.size() >= maxBlocks) break outer;
+                }
+            }
+        }
+
+        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "VOID PULL!");
+        p.sendMessage(ChatColor.DARK_PURPLE + "VOID PULL consumed " + blocks.size()
+                + " blocks and caught " + caught.size() + " player(s).");
+        world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .9f, .55f);
         world.spawnParticle(Particle.SQUID_INK, center.clone().add(0, 1, 0),
-                45, 4.0, 1.2, 4.0, .08);
+                90, 2.0, 1.5, 2.0, .08);
+
+        new BukkitRunnable() {
+            int tick = 0;
+            int blockIndex = 0;
+            @Override public void run() {
+                if (!p.isOnline() || !p.getWorld().equals(world) || tick >= 20) {
+                    cancel();
+                    return;
+                }
+                Location pullCenter = p.getLocation().add(0, 1.0, 0);
+                for (Player target : caught) {
+                    if (!target.isOnline() || target.isDead() || !target.getWorld().equals(world)) continue;
+                    Vector pull = pullCenter.toVector().subtract(target.getLocation().add(0, .8, 0).toVector());
+                    if (pull.lengthSquared() > .01) {
+                        pull.normalize().multiply(.75);
+                        pull.setY(Math.max(.12, pull.getY() + .18));
+                        target.setVelocity(pull);
+                    }
+                }
+
+                // Consume a limited batch each tick to avoid a single server-thread spike.
+                int processed = 0;
+                while (blockIndex < blocks.size() && processed++ < 50) {
+                    Location blockLocation = blocks.get(blockIndex++);
+                    org.bukkit.block.Block block = world.getBlockAt(blockLocation);
+                    if (block.getType().isAir() || block.getState() instanceof org.bukkit.block.TileState) continue;
+                    org.bukkit.block.data.BlockData data = block.getBlockData();
+                    world.spawnParticle(Particle.BLOCK, blockLocation.clone().add(.5, .5, .5),
+                            3, .22, .22, .22, data);
+                    block.setType(Material.AIR, false);
+                }
+
+                Location orb = p.getLocation().add(0, 1.2, 0);
+                world.spawnParticle(Particle.SQUID_INK, orb, 24, .45, .45, .45, .025);
+                world.spawnParticle(Particle.SMOKE, orb, 18, .35, .35, .35, .015);
+                world.spawnParticle(Particle.PORTAL, orb, 28, .55, .55, .55, .08);
+                tick++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
     }
 
     private void skyDash(Player p, ItemStack item) {
