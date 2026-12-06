@@ -10,10 +10,7 @@ commands:
     permission: pvplives.admin
   listsmp:
     description: Open the OP-only ListSMP menu or manage weapon cooldowns.
-    usage: /listsmp | /listsmp items | /listsmp lives | /listsmp reset cooldown
-  lives:
-    description: View player lives or administer the two-life system.
-    usage: /lives [player|set|add|remove|random|on|off|randomnpcs|randomallnpcs]
+    usage: /listsmp | /listsmp items | /listsmp lives <subcommand> | /listsmp reset cooldown
 permissions:
   pvplives.admin:
     description: Administer player lives, cooldowns, and custom items.
