@@ -374,7 +374,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void openWeaponMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 27, WEAPON_MENU_TITLE);
         menu.setItem(10, menuItem(Material.NETHERITE_SWORD, "VOIDBREAKER",
-                "CLEAN SLICE / VOID PULL", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: pulls players and consumes up to 1,000 blocks in 15 blocks; Wither + blindness (2-minute cooldown)"));
+                "CLEAN SLICE / VOID PULL", "Right-click: 7-heart clean slice (80s cooldown)  •  Sneak + right-click: pulls players and consumes up to 1,000 blocks in 40 blocks; Wither + blindness (2-minute cooldown)"));
         menu.setItem(11, menuItem(Material.NETHERITE_AXE, "DOOMCLEAVER",
                 "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
@@ -822,7 +822,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!ready(p, "voidbreaker-void-pull", 120)) return;
         World world = p.getWorld();
         Location center = p.getLocation().clone();
-        final double radius = 15.0;
+        final double radius = 40.0;
         final int maxBlocks = 1000;
         List<Player> caught = new ArrayList<>();
         for (Player target : world.getPlayers()) {
@@ -837,10 +837,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // Snapshot ordinary solid blocks before removing them. Tile entities and protected
         // world-critical blocks are intentionally excluded to avoid deleting containers or infrastructure.
         List<Location> blocks = new ArrayList<>();
-        int minX = center.getBlockX() - 15, maxX = center.getBlockX() + 15;
-        int minY = Math.max(world.getMinHeight(), center.getBlockY() - 15);
-        int maxY = Math.min(world.getMaxHeight() - 1, center.getBlockY() + 15);
-        int minZ = center.getBlockZ() - 15, maxZ = center.getBlockZ() + 15;
+        int minX = center.getBlockX() - 40, maxX = center.getBlockX() + 40;
+        int minY = Math.max(world.getMinHeight(), center.getBlockY() - 40);
+        int maxY = Math.min(world.getMaxHeight() - 1, center.getBlockY() + 40);
+        int minZ = center.getBlockZ() - 40, maxZ = center.getBlockZ() + 40;
         outer:
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
