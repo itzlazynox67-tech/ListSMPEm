@@ -844,7 +844,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
                                     || hit.contains(target.getUniqueId())) continue;
                             hit.add(target.getUniqueId());
-                            target.damage(47.74, p);
+                            target.damage(4.0, p);
                             target.setVelocity(target.getVelocity()
                                     .add(slashDirection.clone().multiply(.42)).setY(.12));
                             world.spawnParticle(Particle.SWEEP_ATTACK,
