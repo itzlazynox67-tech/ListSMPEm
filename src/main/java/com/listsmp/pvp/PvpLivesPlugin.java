@@ -587,13 +587,20 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 // Consume before applying bonus damage so the reflected hit cannot trigger itself.
                 doomcleaverDamageWindowEnd.remove(attackerId);
                 doomcleaverStoredDamage.remove(attackerId);
-                target.damage(storedDamage, attacker);
-                attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
-                        + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
-                        + " damage to " + target.getName() + "!");
-                target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
-                        30, .45, .65, .45, .16);
-                target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .65f);
+
+                // Apply one tick later: applying damage inside the original hit event can be
+                // rejected by Minecraft's same-tick invulnerability frames.
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!target.isOnline() || target.isDead() || !attacker.isOnline()) return;
+                    target.setNoDamageTicks(0);
+                    target.damage(storedDamage, attacker);
+                    attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
+                            + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
+                            + " damage to " + target.getName() + "!");
+                    target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
+                            30, .45, .65, .45, .16);
+                    target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .65f);
+                });
             }
         }
 
