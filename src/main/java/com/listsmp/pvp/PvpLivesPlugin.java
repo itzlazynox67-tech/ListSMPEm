@@ -797,6 +797,29 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         Vector side = new Vector(-slashDirection.getZ(), 0, slashDirection.getX());
                         if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
                         side.normalize();
+
+                        // Carve a short, roughly 3-block-wide path as the slash travels.
+                        // Blocks are removed without drops to avoid item-farm exploits.
+                        for (int width = -1; width <= 1; width++) {
+                            for (int height = -1; height <= 1; height++) {
+                                Location cut = point.clone()
+                                        .add(side.clone().multiply(width * 0.65))
+                                        .add(0, height * 0.65, 0);
+                                org.bukkit.block.Block block = cut.getBlock();
+                                Material material = block.getType();
+                                if (material.isAir() || material == Material.BEDROCK
+                                        || material == Material.BARRIER
+                                        || material == Material.END_PORTAL
+                                        || material == Material.END_PORTAL_FRAME
+                                        || material == Material.COMMAND_BLOCK
+                                        || material == Material.CHAIN_COMMAND_BLOCK
+                                        || material == Material.REPEATING_COMMAND_BLOCK
+                                        || material == Material.STRUCTURE_BLOCK
+                                        || material == Material.JIGSAW) continue;
+                                block.setType(Material.AIR, false);
+                            }
+                        }
+
                         for (int arc = -2; arc <= 2; arc++) {
                             Location particle = point.clone().add(side.clone().multiply(arc * .22));
                             world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
