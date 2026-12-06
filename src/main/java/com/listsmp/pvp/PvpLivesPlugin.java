@@ -285,7 +285,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 meta.addEnchant(Enchantment.MENDING, 1, true);
             }
             case DIAMOND_AXE, NETHERITE_AXE -> {
-                meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+                meta.addEnchant(Enchantment.SHARPNESS, 20, true);
                 meta.addEnchant(Enchantment.EFFICIENCY, 5, true);
                 meta.addEnchant(Enchantment.SWEEPING_EDGE, 3, true);
                 meta.addEnchant(Enchantment.FIRE_ASPECT, 2, true);
@@ -444,16 +444,29 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.setAllowFlight(false);
         tempestFlightGranted.remove(player.getUniqueId());
         tempestDoubleJumpUsed.add(player.getUniqueId());
-        Vector velocity = player.getVelocity();
-        velocity.setY(0.82);
+        // Bliss-style puff: a quick forward-and-upward air burst, rather than
+        // a second vertical jump. Keep some of the player's existing momentum.
+        Vector look = player.getEyeLocation().getDirection().setY(0);
+        if (look.lengthSquared() < 0.0001) {
+            look = player.getVelocity().clone().setY(0);
+        }
+        if (look.lengthSquared() < 0.0001) look = new Vector(0, 0, 1);
+        look.normalize();
+
+        Vector velocity = player.getVelocity().multiply(0.25);
+        velocity.setX(velocity.getX() + look.getX() * 1.25);
+        velocity.setZ(velocity.getZ() + look.getZ() * 1.25);
+        velocity.setY(0.58);
         player.setVelocity(velocity);
         player.setFallDistance(0);
-        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.55f);
+        Location puff = player.getLocation().add(0, 0.45, 0);
+        player.getWorld().playSound(puff, Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.8f);
+        player.getWorld().spawnParticle(Particle.CLOUD, puff, 28, .42, .22, .42, .12);
         player.getWorld().spawnParticle(Particle.CLOUD,
-                player.getLocation().add(0, 0.2, 0), 18, .35, .12, .35, .06);
+                puff.clone().add(look.clone().multiply(-0.65)), 16, .28, .18, .28, .08);
         player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
-                player.getLocation().add(0, .6, 0), 12, .3, .35, .3, .08);
-        player.sendActionBar(ChatColor.AQUA + "TEMPEST: Double Jump!");
+                puff.clone().add(0, .25, 0), 10, .25, .3, .25, .06);
+        player.sendActionBar(ChatColor.AQUA + "TEMPEST: Puff!");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
