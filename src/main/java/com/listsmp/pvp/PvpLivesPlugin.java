@@ -173,35 +173,27 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         updateLifeHearts(p);
     }
 
-    private Objective lifeObjective() {
-        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
-        Objective objective = board.getObjective("pvplives");
-        if (objective != null && objective.getRenderType() != RenderType.HEARTS) {
-            objective.unregister();
-            objective = null;
-        }
-        if (objective == null) {
-            objective = board.registerNewObjective("pvplives", "dummy",
-                    ChatColor.RED + "❤", RenderType.HEARTS);
-        }
-        return objective;
+    private String lifeTeamName(Player player) {
+        return "lv" + player.getUniqueId().toString().replace("-", "").substring(0, 14);
     }
 
     private void updateLifeHearts(Player p) {
-        if (!lifeDisplayEnabled) return;
-        Objective objective = lifeObjective();
-        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
-        // One life is displayed as one heart unit: 2 lives = 2 ❤, 1 life = 1 ❤.
-        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)));
+        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        String teamName = lifeTeamName(p);
+        Team team = board.getTeam(teamName);
+        if (!lifeDisplayEnabled) {
+            if (team != null) team.unregister();
+            return;
+        }
+        if (team == null) team = board.registerNewTeam(teamName);
+        team.setPrefix(ChatColor.WHITE + "❤ ".repeat(Math.max(0, Math.min(2, lives(p)))));
+        if (!team.hasEntry(p.getName())) team.addEntry(p.getName());
     }
 
     private void refreshLifeHearts() {
-        Objective objective = lifeObjective();
-        if (!lifeDisplayEnabled) {
-            objective.setDisplaySlot(null);
-            return;
-        }
-        objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        Objective objective = board.getObjective("pvplives");
+        if (objective != null) objective.unregister();
         for (Player online : Bukkit.getOnlinePlayers()) updateLifeHearts(online);
     }
 
