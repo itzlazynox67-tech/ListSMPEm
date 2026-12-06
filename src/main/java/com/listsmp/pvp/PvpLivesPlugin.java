@@ -891,35 +891,56 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     return;
                 }
 
-                // Keep every caught player locked inside the compact orb for the full 20 seconds.
+                // Pull players inward gradually, then keep them evenly spaced around the orb.
+                // Each player gets a different orbit angle so nobody is teleported into a pile.
                 if (tick < 400) {
-                    for (Player target : caught) {
+                    for (int playerIndex = 0; playerIndex < caught.size(); playerIndex++) {
+                        Player target = caught.get(playerIndex);
                         if (!target.isOnline() || target.isDead() || !target.getWorld().equals(world)) continue;
-                        Location locked = orbCenter.clone().add(0, .15, 0);
+                        double angle = (Math.PI * 2.0 * playerIndex / Math.max(1, caught.size()))
+                                + tick * .018;
+                        double startingRadius = Math.max(3.0,
+                                target.getLocation().distance(orbCenter));
+                        double pullProgress = Math.min(1.0, tick / 120.0);
+                        double orbitRadius = startingRadius + (2.8 - startingRadius) * pullProgress;
+                        double height = .8 + Math.sin(tick * .035 + playerIndex) * .22;
+                        Location orbit = orbCenter.clone().add(
+                                Math.cos(angle) * orbitRadius, height,
+                                Math.sin(angle) * orbitRadius);
+                        orbit.setDirection(orbCenter.toVector().subtract(orbit.toVector()));
                         target.setGravity(false);
                         target.setFallDistance(0);
                         target.setVelocity(new Vector(0, 0, 0));
-                        target.teleport(locked);
-                        world.spawnParticle(Particle.SQUID_INK, locked.clone().add(0, .9, 0),
-                                5, .35, .5, .35, .01);
+                        target.teleport(orbit);
+                        if (tick % 3 == 0) {
+                            world.spawnParticle(Particle.SQUID_INK, orbit.clone().add(0, .7, 0),
+                                    3, .18, .25, .18, .005);
+                        }
                     }
                 }
 
-                // Turn actual world blocks into BlockDisplay entities and pull them visibly into the orb.
+                // Break each real block with its own particles, then draw its visible fragment
+                // slowly toward the orb. A small batch keeps the pull effect gradual.
                 int processed = 0;
-                while (blockIndex < blocks.size() && processed++ < 25) {
+                while (blockIndex < blocks.size() && processed++ < 5) {
                     Location blockLocation = blocks.get(blockIndex++);
                     org.bukkit.block.Block block = world.getBlockAt(blockLocation);
                     if (block.getType().isAir() || block.getState() instanceof org.bukkit.block.TileState) continue;
                     org.bukkit.block.data.BlockData data = block.getBlockData().clone();
-                    BlockDisplay display = world.spawn(blockLocation.clone().add(.5, .5, .5),
+                    Location blockCenter = blockLocation.clone().add(.5, .5, .5);
+                    world.spawnParticle(Particle.BLOCK, blockCenter, 12, .28, .28, .28, .12, data);
+                    if (blockIndex % 8 == 0) {
+                        world.playSound(blockCenter, block.getBlockData().getSoundGroup().getBreakSound(),
+                                .45f, 1.15f);
+                    }
+                    BlockDisplay display = world.spawn(blockCenter,
                             BlockDisplay.class, entity -> {
                                 entity.setBlock(data);
                                 entity.setGravity(false);
                                 entity.setInvulnerable(true);
                                 entity.setPersistent(false);
-                                entity.setInterpolationDuration(2);
-                                entity.setTeleportDuration(2);
+                                entity.setInterpolationDuration(3);
+                                entity.setTeleportDuration(3);
                             });
                     flyingBlocks.add(display);
                     block.setType(Material.AIR, false);
@@ -933,11 +954,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         continue;
                     }
                     Vector towardOrb = orbCenter.toVector().subtract(display.getLocation().toVector());
-                    if (towardOrb.lengthSquared() < 1.0) {
+                    if (towardOrb.lengthSquared() < .42) {
                         display.remove();
                         displayIterator.remove();
                     } else {
-                        display.teleport(display.getLocation().add(towardOrb.multiply(.18)));
+                        display.teleport(display.getLocation().add(towardOrb.multiply(.035)));
                     }
                 }
 
