@@ -1,18 +1,23 @@
-# ListSMP settings
+# ListSMP configuration
+# Edit these values, then restart the server for changes to take effect.
 
 # Lives system
-starting-lives: 2 # Allowed range: 1-2
 lives-system-enabled: true
-life-display-enabled: true
+starting-lives: 2 # Supported range: 1-2
+life-display-enabled: true # Show remaining lives below player names
 
-# Global final-life death sound. Each online player hears it regardless of location/world.
+# Global sound played when a player loses their final life
 death-sound:
   enabled: true
-  volume: 1.0 # 0.0-4.0
-  pitch: 1.0 # 0.5-2.0
+  volume: 1.0 # Range: 0.0-4.0
+  pitch: 1.0 # Range: 0.5-2.0
 
-# Weapon abilities
+# Weapon ability settings
 abilities:
   doomcleaver:
-    damage-window-seconds: 5
-    cooldown-seconds: 120
+    damage-window-seconds: 5 # How long damage is recorded after activation
+    cooldown-seconds: 120 # 120 seconds = 2 minutes
+
+  tempest:
+    fall-damage-immunity: true # TEMPEST holder takes no fall damage
+    double-jump-forward: 1.00 # Forward boost; 1.00 is the current requested setting
