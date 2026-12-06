@@ -673,13 +673,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         doomcleaverCombos.put(comboKey, combo);
         doomcleaverLastHit.put(comboKey, now);
 
-        if (combo >= 20) {
+        if (combo >= 10) {
             doomcleaverCombos.remove(comboKey);
             doomcleaverLastHit.remove(comboKey);
             if (!ready(attacker, "doomcleaver-freeze", 60)) return;
             freezePlayer(target);
             attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
-                    + ChatColor.AQUA + "20-HIT COMBO! " + target.getName()
+                    + ChatColor.AQUA + "10-HIT COMBO! " + target.getName()
                     + " is frozen for 10 seconds. Freeze cooldown: 60 seconds.");
             target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 10 seconds.");
             target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.55f);
