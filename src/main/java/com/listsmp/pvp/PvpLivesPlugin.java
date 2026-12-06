@@ -502,9 +502,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
-                if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) {
+                if (hasWeaponName(item, "VOIDBREAKER")) {
                     e.setCancelled(true);
-                    chargeVoidbreaker(p);
+                    if (p.isSneaking()) fireVoidbreakerSlice(p, false);
+                    else fireVoidbreakerSlice(p, true);
                 }
             }
             case NETHERITE_AXE -> {
@@ -774,122 +775,83 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         .contains(name.toUpperCase(Locale.ROOT));
     }
 
-    private void chargeVoidbreaker(Player player) {
-        UUID id = player.getUniqueId();
-        int charges = voidbreakerSlashCharges.getOrDefault(id, 0) + 1;
-        if (charges < 3) {
-            voidbreakerSlashCharges.put(id, charges);
-            player.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
-                    + ChatColor.WHITE + charges + ChatColor.GRAY + "/3 slashes charged");
-            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME,
-                    .8f, 1.0f + charges * .25f);
-            return;
-        }
+    private void fireVoidbreakerSlice(Player p, boolean cleanSlice) {
+        String ability = cleanSlice ? "voidbreaker-clean-slice" : "voidbreaker-slice";
+        int cooldownSeconds = cleanSlice ? 300 : 20;
+        if (!ready(p, ability, cooldownSeconds)) return;
 
-        voidbreakerSlashCharges.remove(id);
-        player.sendActionBar(ChatColor.RED + "VOIDBREAKER: " + ChatColor.WHITE + "ALL SLASHES RELEASED!");
-        bladeBreak(player);
-    }
-
-    private void bladeBreak(Player p) {
-        if (!ready(p, "voidbreaker-slash", 12)) return;
-        p.sendMessage(ChatColor.LIGHT_PURPLE + "✦ VOIDBREAKER: " + ChatColor.RED + "VOID SLASH!");
+        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
+                + (cleanSlice ? ChatColor.RED + "CLEAN SLICE!" : ChatColor.WHITE + "VOID SLICE!"));
         World world = p.getWorld();
-        Vector forward = p.getEyeLocation().getDirection().normalize();
-        Set<UUID> hit = new HashSet<>();
-        world.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.4f, .7f);
+        Vector direction = p.getEyeLocation().getDirection().normalize();
+        Location start = p.getEyeLocation().clone().add(direction.clone().multiply(1.0));
+        world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, cleanSlice ? 0.55f : 0.8f);
 
-        // Fire five travelling crescent slashes in sequence, not all at once.
         new BukkitRunnable() {
-            int launched = 0;
-            int ticksUntilNext = 0;
+            Location point = start.clone();
+            int travelTicks = 0;
 
             @Override public void run() {
-                if (!p.isOnline() || !p.getWorld().equals(world)) {
-                    cancel();
-                    return;
-                }
-                if (ticksUntilNext > 0) {
-                    ticksUntilNext--;
-                    return;
-                }
-                if (launched >= 5) {
+                if (!p.isOnline() || !p.getWorld().equals(world) || travelTicks++ >= 24) {
                     cancel();
                     return;
                 }
 
-                launched++;
-                ticksUntilNext = 5;
-                final Vector slashDirection = forward.clone();
-                final Location start = p.getEyeLocation().clone()
-                        .add(slashDirection.clone().multiply(1.0));
-                world.playSound(start, Sound.ENTITY_PLAYER_ATTACK_CRIT, .9f, .65f);
+                point.add(direction.clone().multiply(1.15));
+                Vector side = new Vector(-direction.getZ(), 0, direction.getX());
+                if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
+                side.normalize();
 
-                new BukkitRunnable() {
-                    Location point = start.clone();
-                    int travelTicks = 0;
-
-                    @Override public void run() {
-                        if (!p.isOnline() || !p.getWorld().equals(world) || travelTicks++ >= 18) {
-                            cancel();
-                            return;
-                        }
-
-                        point.add(slashDirection.clone().multiply(1.15));
-                        Vector side = new Vector(-slashDirection.getZ(), 0, slashDirection.getX());
-                        if (side.lengthSquared() < 0.0001) side = new Vector(1, 0, 0);
-                        side.normalize();
-
-                        // Carve a short, roughly 3-block-wide path as the slash travels.
-                        // Blocks are removed without drops to avoid item-farm exploits.
-                        for (int width = -1; width <= 1; width++) {
-                            for (int height = -1; height <= 1; height++) {
-                                Location cut = point.clone()
-                                        .add(side.clone().multiply(width * 0.65))
-                                        .add(0, height * 0.65, 0);
-                                org.bukkit.block.Block block = cut.getBlock();
-                                Material material = block.getType();
-                                if (material.isAir() || material == Material.BEDROCK
-                                        || material == Material.BARRIER
-                                        || material == Material.END_PORTAL
-                                        || material == Material.END_PORTAL_FRAME
-                                        || material == Material.COMMAND_BLOCK
-                                        || material == Material.CHAIN_COMMAND_BLOCK
-                                        || material == Material.REPEATING_COMMAND_BLOCK
-                                        || material == Material.STRUCTURE_BLOCK
-                                        || material == Material.JIGSAW) continue;
-                                block.setType(Material.AIR, false);
-                            }
-                        }
-
-                        for (int arc = -2; arc <= 2; arc++) {
-                            Location particle = point.clone().add(side.clone().multiply(arc * .22));
-                            world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
-                            world.spawnParticle(Particle.CRIT, particle, 2, .06, .08, .06, .025);
-                        }
-                        world.spawnParticle(Particle.END_ROD, point, 1, .04, .06, .04, .005);
-
-                        for (Entity entity : world.getNearbyEntities(point, .75, .8, .75)) {
-                            if (!(entity instanceof LivingEntity target) || target == p || target.isDead()
-                                    || hit.contains(target.getUniqueId())) continue;
-                            hit.add(target.getUniqueId());
-                            voidbreakerSlashDamage.add(p.getUniqueId());
-                            try {
-                                target.damage(4.0, p);
-                            } finally {
-                                voidbreakerSlashDamage.remove(p.getUniqueId());
-                            }
-                            target.setVelocity(target.getVelocity()
-                                    .add(slashDirection.clone().multiply(.42)).setY(.12));
-                            world.spawnParticle(Particle.SWEEP_ATTACK,
-                                    target.getLocation().add(0, 1, 0), 8, .3, .45, .3, .02);
-                            world.playSound(target.getLocation(),
-                                    Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .7f);
-                            cancel();
-                            return;
+                // Standard slices carve their path; the clean slice leaves terrain untouched.
+                if (!cleanSlice) {
+                    for (int width = -1; width <= 1; width++) {
+                        for (int height = -1; height <= 1; height++) {
+                            Location cut = point.clone()
+                                    .add(side.clone().multiply(width * 0.65))
+                                    .add(0, height * 0.65, 0);
+                            org.bukkit.block.Block block = cut.getBlock();
+                            Material material = block.getType();
+                            if (material.isAir() || material == Material.BEDROCK
+                                    || material == Material.BARRIER
+                                    || material == Material.END_PORTAL
+                                    || material == Material.END_PORTAL_FRAME
+                                    || material == Material.COMMAND_BLOCK
+                                    || material == Material.CHAIN_COMMAND_BLOCK
+                                    || material == Material.REPEATING_COMMAND_BLOCK
+                                    || material == Material.STRUCTURE_BLOCK
+                                    || material == Material.JIGSAW) continue;
+                            block.setType(Material.AIR, false);
                         }
                     }
-                }.runTaskTimer(PvpLivesPlugin.this, 0L, 1L);
+                }
+
+                for (int arc = -3; arc <= 3; arc++) {
+                    Location particle = point.clone().add(side.clone().multiply(arc * .22));
+                    world.spawnParticle(Particle.SWEEP_ATTACK, particle, 1, .04, .08, .04, 0);
+                    world.spawnParticle(Particle.CRIT, particle, cleanSlice ? 3 : 2,
+                            .06, .08, .06, .025);
+                }
+                world.spawnParticle(Particle.END_ROD, point, cleanSlice ? 3 : 1,
+                        .04, .06, .04, .005);
+
+                for (Entity entity : world.getNearbyEntities(point, .85, .9, .85)) {
+                    if (!(entity instanceof Player target) || target == p || target.isDead()) continue;
+
+                    // Apply fixed health loss directly so armor, Protection, and Resistance
+                    // cannot reduce the requested slice damage.
+                    double damage = cleanSlice ? 14.0 : 6.0;
+                    target.setNoDamageTicks(0);
+                    target.setHealth(Math.max(0.0, target.getHealth() - damage));
+                    target.setVelocity(target.getVelocity()
+                            .add(direction.clone().multiply(cleanSlice ? .55 : .35)).setY(.12));
+                    world.spawnParticle(Particle.SWEEP_ATTACK,
+                            target.getLocation().add(0, 1, 0), cleanSlice ? 14 : 8,
+                            .3, .45, .3, .02);
+                    world.playSound(target.getLocation(),
+                            Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, cleanSlice ? .55f : .8f);
+                    cancel();
+                    return;
+                }
             }
         }.runTaskTimer(this, 0L, 1L);
     }
