@@ -42,6 +42,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
     private int startingLives = 2;
+    private boolean deathSoundEnabled = true;
+    private float deathSoundVolume = 1.0f;
+    private float deathSoundPitch = 1.0f;
+    private int doomcleaverWindowSeconds = 5;
+    private int doomcleaverCooldownSeconds = 120;
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
@@ -54,6 +59,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         lifeDisplayEnabled = getConfig().getBoolean("life-display-enabled", true);
         livesSystemEnabled = getConfig().getBoolean("lives-system-enabled", true);
         startingLives = Math.max(1, Math.min(2, getConfig().getInt("starting-lives", 2)));
+        deathSoundEnabled = getConfig().getBoolean("death-sound.enabled", true);
+        deathSoundVolume = (float) Math.max(0.0, Math.min(4.0, getConfig().getDouble("death-sound.volume", 1.0)));
+        deathSoundPitch = (float) Math.max(0.5, Math.min(2.0, getConfig().getDouble("death-sound.pitch", 1.0)));
+        doomcleaverWindowSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.damage-window-seconds", 5));
+        doomcleaverCooldownSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.cooldown-seconds", 120));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         livesFile = new File(getDataFolder(), "lives.yml");
@@ -210,7 +220,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
         if (lives(p) == 0) {
             e.setDeathMessage(null);
-            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 1.0f, 1.0f);
+            if (deathSoundEnabled) {
+                // Play at each online player so everyone hears it regardless of distance or world.
+                for (Player listener : Bukkit.getOnlinePlayers()) {
+                    listener.playSound(listener.getLocation(), Sound.ENTITY_WITHER_DEATH,
+                            deathSoundVolume, deathSoundPitch);
+                }
+            }
             p.sendMessage(ChatColor.RED + "You have been eliminated.");
             if (p.isOp()) {
                 Bukkit.broadcastMessage(ChatColor.YELLOW + p.getName() + " left the game");
@@ -537,10 +553,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private void activateDoomcleaver(Player player) {
-        if (!ready(player, "doomcleaver-damage-return", 120)) return;
+        if (!ready(player, "doomcleaver-damage-return", doomcleaverCooldownSeconds)) return;
         UUID id = player.getUniqueId();
         doomcleaverStoredDamage.put(id, 0.0);
-        doomcleaverDamageWindowEnd.put(id, System.currentTimeMillis() + 5000L);
+        doomcleaverDamageWindowEnd.put(id, System.currentTimeMillis() + doomcleaverWindowSeconds * 1000L);
         player.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
                 + ChatColor.RED + "DAMAGE RETURN ACTIVE — take damage, then strike within 5 seconds!");
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, .8f, .75f);
@@ -552,7 +568,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 doomcleaverStoredDamage.remove(id);
                 if (player.isOnline()) player.sendActionBar(ChatColor.GRAY + "DOOMCLEAVER: Damage window ended.");
             }
-        }, 100L);
+        }, doomcleaverWindowSeconds * 20L);
     }
 
     @EventHandler(ignoreCancelled = true)
