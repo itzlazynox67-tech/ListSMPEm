@@ -552,7 +552,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.setFallDistance(0.0f);
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDoomcleaverDamageTaken(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         UUID id = player.getUniqueId();
@@ -564,7 +564,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             return;
         }
         double damage = e.getFinalDamage();
-        if (damage > 0.0) doomcleaverStoredDamage.merge(id, damage, Double::sum);
+        if (damage > 0.0) {
+            double total = doomcleaverStoredDamage.merge(id, damage, Double::sum);
+            player.sendActionBar(ChatColor.RED + "DOOMCLEAVER stored: "
+                    + String.format(Locale.US, "%.2f", total) + " damage");
+        }
     }
 
     private void activateDoomcleaver(Player player) {
@@ -607,7 +611,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 // rejected by Minecraft's same-tick invulnerability frames.
                 Bukkit.getScheduler().runTask(this, () -> {
                     if (!target.isOnline() || target.isDead() || !attacker.isOnline()) return;
+                    // Clear both invulnerability timing values so the reflected hit is not swallowed.
                     target.setNoDamageTicks(0);
+                    target.setLastDamage(0.0);
                     target.damage(storedDamage, attacker);
                     attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
                             + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
