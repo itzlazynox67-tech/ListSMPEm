@@ -34,6 +34,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<String, Long> doomcleaverLastHit = new ConcurrentHashMap<>();
     private final Map<UUID, Double> doomcleaverStoredDamage = new ConcurrentHashMap<>();
     private final Map<UUID, Long> doomcleaverDamageWindowEnd = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> voidbreakerSlashCharges = new ConcurrentHashMap<>();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
@@ -507,7 +508,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         switch (type) {
             case DIAMOND_SWORD, NETHERITE_SWORD, IRON_SWORD, GOLDEN_SWORD, STONE_SWORD, WOODEN_SWORD -> {
-                if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) bladeBreak(p);
+                if (p.isSneaking() && hasWeaponName(item, "VOIDBREAKER")) {
+                    e.setCancelled(true);
+                    chargeVoidbreaker(p);
+                }
             }
             case NETHERITE_AXE -> {
                 if (hasWeaponName(item, "DOOMCLEAVER")) activateDoomcleaver(p);
@@ -747,6 +751,23 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         return meta != null && meta.hasDisplayName()
                 && ChatColor.stripColor(meta.getDisplayName()).toUpperCase(Locale.ROOT)
                         .contains(name.toUpperCase(Locale.ROOT));
+    }
+
+    private void chargeVoidbreaker(Player player) {
+        UUID id = player.getUniqueId();
+        int charges = voidbreakerSlashCharges.getOrDefault(id, 0) + 1;
+        if (charges < 3) {
+            voidbreakerSlashCharges.put(id, charges);
+            player.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
+                    + ChatColor.WHITE + charges + ChatColor.GRAY + "/3 slashes charged");
+            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME,
+                    .8f, 1.0f + charges * .25f);
+            return;
+        }
+
+        voidbreakerSlashCharges.remove(id);
+        player.sendActionBar(ChatColor.RED + "VOIDBREAKER: " + ChatColor.WHITE + "ALL SLASHES RELEASED!");
+        bladeBreak(player);
     }
 
     private void bladeBreak(Player p) {
