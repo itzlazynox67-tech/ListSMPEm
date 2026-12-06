@@ -585,7 +585,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             double distance = toward.length();
             if (distance > 8 || distance < .1 || forward.dot(toward.normalize()) < .25) continue;
             hit.add(target.getUniqueId());
-            target.damage(30.0, p);
+            target.damage(47.74, p);
             target.setVelocity(target.getVelocity().add(forward.clone().multiply(.55)).setY(.18));
             world.spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0), 5, .35, .5, .35, .02);
         }
@@ -642,7 +642,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 for (Entity entity : world.getNearbyEntities(point, .8, .8, .8)) {
                     if (!(entity instanceof Player target) || target == p || !target.isOnline()) continue;
 
-                    target.damage(6.0, p);
+                    target.damage(34.82, p);
                     target.setVelocity(new Vector(0, 0, 0));
                     world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
                             18, .35, .5, .35, .08);
@@ -696,7 +696,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             gravityStates.put(target.getUniqueId(), target.hasGravity());
             target.setGravity(false);
             target.setFallDistance(0);
-            target.damage(18.0, p);
+            target.damage(41.67, p);
         }
 
         p.sendMessage(ChatColor.AQUA + "✦ TIDEBREAKER: " + ChatColor.WHITE
