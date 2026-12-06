@@ -821,7 +821,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // VOID PULL: pull nearby players and visible block displays into a compact void orb.
         if (!ready(p, "voidbreaker-void-pull", 120)) return;
         World world = p.getWorld();
-        Location center = p.getLocation().clone();
+        Vector aimDirection = p.getEyeLocation().getDirection().normalize();
+        org.bukkit.util.RayTraceResult aimHit = world.rayTraceBlocks(
+                p.getEyeLocation(), aimDirection, 40.0, FluidCollisionMode.NEVER, true);
+        Location center = aimHit != null
+                ? new Location(world, aimHit.getHitPosition().getX(),
+                        aimHit.getHitPosition().getY(), aimHit.getHitPosition().getZ())
+                : p.getEyeLocation().clone().add(aimDirection.multiply(20.0));
         final double radius = 40.0;
         final int maxBlocks = 1000;
         List<Player> caught = new ArrayList<>();
