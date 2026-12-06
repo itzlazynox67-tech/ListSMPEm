@@ -58,8 +58,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Objects.requireNonNull(getCommand("pvpitems")).setTabCompleter(this);
         Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
         Objects.requireNonNull(getCommand("listsmp")).setTabCompleter(this);
-        Objects.requireNonNull(getCommand("lives")).setExecutor(this);
-        Objects.requireNonNull(getCommand("lives")).setTabCompleter(this);
         refreshLifeHearts();
         new BukkitRunnable() {
             @Override public void run() {
@@ -315,8 +313,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemStack livesItem = new ItemStack(Material.RED_DYE);
         ItemMeta livesMeta = livesItem.getItemMeta();
         livesMeta.setDisplayName(ChatColor.RED + "Lives");
-        livesMeta.setLore(List.of(ChatColor.GRAY + "Your current lives: " + lives(player) + "/2",
-                ChatColor.GRAY + "Two lives are displayed as two hearts below your name."));
+        livesMeta.setLore(List.of(ChatColor.GRAY + "Your remaining lives are shown as hearts below your name."));
         livesItem.setItemMeta(livesMeta);
         menu.setItem(15, livesItem);
         player.openInventory(menu);
@@ -332,8 +329,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (clicked.getType() == Material.CHEST) {
             openWeaponMenu(player);
         } else if (clicked.getType() == Material.RED_DYE) {
-            player.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(player)
-                    + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(player))));
+            player.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + "❤".repeat(Math.max(0, lives(player))));
             player.closeInventory();
         }
     }
@@ -459,8 +455,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             freezePlayer(target);
             attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
                     + ChatColor.AQUA + "20-HIT COMBO! " + target.getName()
-                    + " is frozen for 20 seconds. Freeze cooldown: 60 seconds.");
-            target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 20 seconds.");
+                    + " is frozen for 10 seconds. Freeze cooldown: 60 seconds.");
+            target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 10 seconds.");
             target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.55f);
             target.getWorld().spawnParticle(Particle.SNOWFLAKE,
                     target.getLocation().add(0, 1, 0), 45, .45, .8, .45, .02);
@@ -474,7 +470,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         frozenWalkSpeeds.put(id, target.getWalkSpeed());
         target.setWalkSpeed(0.0f);
         target.setVelocity(new Vector(0, 0, 0));
-        target.setFreezeTicks(400);
+        target.setFreezeTicks(200);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             frozenPlayers.remove(id);
             Float oldSpeed = frozenWalkSpeeds.remove(id);
@@ -484,7 +480,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 target.setVelocity(new Vector(0, 0, 0));
                 target.sendMessage(ChatColor.GREEN + "You can move again.");
             }
-        }, 400L);
+        }, 200L);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -774,9 +770,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private boolean handleLivesCommand(Player sender, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(sender) + " ❤"
-                    + ChatColor.GRAY + " | System: " + (livesSystemEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
-            sender.sendMessage(ChatColor.YELLOW + "Use /lives <player> to check another player.");
+            sender.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + "❤".repeat(Math.max(0, lives(sender))));
+            sender.sendMessage(ChatColor.GRAY + "Lives system: " + (livesSystemEnabled ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+            sender.sendMessage(ChatColor.YELLOW + "Use /listsmp lives <player> to check another player.");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("off")) {
@@ -823,7 +819,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 if (args.length == 1) {
             Player target = Bukkit.getPlayerExact(args[0]);
             if (target == null) sender.sendMessage(ChatColor.RED + "That player is not online.");
-            else sender.sendMessage(ChatColor.GOLD + target.getName() + "'s lives: " + ChatColor.RED + lives(target) + " ❤");
+            else sender.sendMessage(ChatColor.GOLD + target.getName() + "'s lives: " + ChatColor.RED + "❤".repeat(Math.max(0, lives(target))));
             return true;
         }
         if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
@@ -838,7 +834,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             int next = args[0].equalsIgnoreCase("set") ? amount
                     : args[0].equalsIgnoreCase("add") ? lives(target) + amount : Math.max(0, lives(target) - amount);
             setLives(target, next);
-            sender.sendMessage(ChatColor.GREEN + "Updated " + target.getName() + "'s lives to " + next + ".");
+            sender.sendMessage(ChatColor.GREEN + "Updated " + target.getName() + "'s life hearts.");
             return true;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("random")) {
@@ -847,10 +843,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (target == null) { sender.sendMessage(ChatColor.RED + "That player is not online."); return true; }
             int amount = randomLives();
             setLives(target, amount);
-            sender.sendMessage(ChatColor.GREEN + "Set " + target.getName() + "'s lives to " + amount + ".");
+            sender.sendMessage(ChatColor.GREEN + "Randomized " + target.getName() + "'s life hearts.");
             return true;
         }
-        sender.sendMessage(ChatColor.YELLOW + "Lives commands: /lives, /lives <player>, /lives set|add|remove <player> <amount>, /lives random <player>, /lives on|off, /lives randomnpcs, /lives randomallnpcs");
+        sender.sendMessage(ChatColor.YELLOW + "Lives: /listsmp lives [player|set|add|remove|random|on|off|randomnpcs|randomallnpcs]");
         return true;
     }
 
@@ -861,6 +857,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (args.length == 1) return partialMatches(args[0], List.of("items", "lives", "reset"));
             if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
                 return partialMatches(args[1], List.of("cooldown"));
+            if (args.length == 2 && args[0].equalsIgnoreCase("lives"))
+                return partialMatches(args[1], List.of("on", "off", "randomnpcs", "randomallnpcs", "set", "add", "remove", "random"));
+            if (args.length == 3 && args[0].equalsIgnoreCase("lives")
+                    && (args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("add")
+                    || args[1].equalsIgnoreCase("remove") || args[1].equalsIgnoreCase("random")))
+                return partialMatches(args[2], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            if (args.length == 4 && args[0].equalsIgnoreCase("lives")
+                    && (args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("add")
+                    || args[1].equalsIgnoreCase("remove")))
+                return partialMatches(args[3], List.of("0", "1", "2"));
             return Collections.emptyList();
         }
         if (command.getName().equalsIgnoreCase("pvpitems")) {
@@ -868,17 +874,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (args.length == 1) return partialMatches(args[0], List.of("mace", "reset"));
             if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
                 return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
-            return Collections.emptyList();
-        }
-        if (command.getName().equalsIgnoreCase("lives")) {
-            if (args.length == 1) return partialMatches(args[0],
-                    List.of("on", "off", "randomnpcs", "randomallnpcs", "set", "add", "remove", "random"));
-            if (args.length == 2 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
-                    || args[0].equalsIgnoreCase("remove") || args[0].equalsIgnoreCase("random")))
-                return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
-            if (args.length == 3 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("add")
-                    || args[0].equalsIgnoreCase("remove")))
-                return partialMatches(args[2], List.of("0", "1", "2"));
             return Collections.emptyList();
         }
         return Collections.emptyList();
@@ -893,9 +888,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
-        if (command.getName().equalsIgnoreCase("lives")) {
-            return handleLivesCommand(p, args);
-        }
         if (command.getName().equalsIgnoreCase("listsmp")) {
             if (!p.isOp()) {
                 p.sendMessage(ChatColor.RED + "Only operators can use /listsmp commands.");
@@ -905,9 +897,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 openListSmpMenu(p);
             } else if (args.length == 1 && args[0].equalsIgnoreCase("items")) {
                 openWeaponMenu(p);
-            } else if (args.length == 1 && args[0].equalsIgnoreCase("lives")) {
-                p.sendMessage(ChatColor.GOLD + "Your lives: " + ChatColor.RED + lives(p)
-                        + "/2 " + ChatColor.RED + "❤".repeat(Math.max(0, lives(p))));
+            } else if (args.length >= 1 && args[0].equalsIgnoreCase("lives")) {
+                return handleLivesCommand(p, Arrays.copyOfRange(args, 1, args.length));
             } else if (args.length == 2 && args[0].equalsIgnoreCase("reset")
                     && args[1].equalsIgnoreCase("cooldown")) {
                 if (!p.hasPermission("pvplives.admin")) {
@@ -918,7 +909,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 bowCharged.clear();
                 Bukkit.broadcastMessage(ChatColor.GREEN + "✦ All weapon cooldowns have been reset by " + p.getName() + "!");
             } else {
-                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items|lives] | /listsmp reset cooldown");
+                p.sendMessage(ChatColor.YELLOW + "Usage: /listsmp [items|lives ...] | /listsmp reset cooldown");
             }
             return true;
         }
