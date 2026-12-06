@@ -346,7 +346,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
-                "RAPID FIRE", "10-second charge and 10-second rapid-fire burst  •  60s cooldown"));
+                "RAPID FIRE", "Harming I arrows during rapid fire  •  60s cooldown"));
         menu.setItem(16, menuItem(Material.SHIELD, "BULWARK",
                 "LAST STAND", "Temporary invulnerability  •  3-minute cooldown"));
         player.openInventory(menu);
@@ -734,6 +734,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     Arrow shot = player.launchProjectile(Arrow.class);
                     shot.setVelocity(player.getEyeLocation().getDirection().normalize().multiply(3.6));
                     shot.setDamage(4.0);
+                    shot.addCustomEffect(new PotionEffect(PotionEffectType.INSTANT_DAMAGE, 1, 0), true);
                     shot.setCritical(true);
                     player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, .7f, 1.8f);
                     player.getWorld().spawnParticle(Particle.CRIT, player.getEyeLocation(), 3, .08, .08, .08, .04);
