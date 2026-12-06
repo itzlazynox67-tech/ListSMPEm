@@ -191,8 +191,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!lifeDisplayEnabled) return;
         Objective objective = lifeObjective();
         objective.setDisplaySlot(DisplaySlot.BELOW_NAME);
-        // Scoreboard HEARTS uses half-heart points: 4 points = 2 full hearts.
-        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)) * 2);
+        // One life is displayed as one heart unit: 2 lives = 2 ❤, 1 life = 1 ❤.
+        objective.getScore(p.getName()).setScore(Math.max(0, lives(p)));
     }
 
     private void refreshLifeHearts() {
