@@ -538,6 +538,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler(ignoreCancelled = true)
+    public void onTempestFallDamage(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player player)) return;
+        if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+        if (!hasTempestAnywhere(player)) return;
+
+        e.setCancelled(true);
+        player.setFallDistance(0.0f);
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void onDoomcleaverDamageTaken(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         UUID id = player.getUniqueId();
