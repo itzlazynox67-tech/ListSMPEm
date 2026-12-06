@@ -1,5 +1,6 @@
 package com.listsmp.pvp;
 
+import org.bukkit.NamespacedKey;
 import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.enchantments.Enchantment;
@@ -239,6 +240,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 ChatColor.GRAY + "Cooldown: " + ChatColor.YELLOW + "10 seconds (resets on a successful smash; a miss starts the cooldown)",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        meta.setItemModel(new NamespacedKey("listsmp", "tempest"));
         mace.setItemMeta(meta);
         return mace;
     }
