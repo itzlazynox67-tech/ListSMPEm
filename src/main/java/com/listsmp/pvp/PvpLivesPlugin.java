@@ -478,7 +478,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 puff.clone().add(look.clone().multiply(-0.65)), 5, .16, .10, .16, .02);
         player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
                 puff.clone().add(0, .25, 0), 4, .14, .18, .14, .025);
-        player.sendActionBar(ChatColor.AQUA + "TEMPEST: Puff!");
     }
 
     @EventHandler public void onInteract(PlayerInteractEvent e) {
@@ -525,7 +524,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             case BOW -> {
                 bowCharged.put(p.getUniqueId(), System.currentTimeMillis() + 8000);
-                p.sendMessage(ChatColor.GOLD + "✦ DRAGONFIRE: " + ChatColor.RED + "EXPLOSIVE SHOT ARMED");
             }
             case CROSSBOW -> {
                 if (hasWeaponName(item, "STORMLOADER")) beginStormloaderCharge(p);
@@ -556,8 +554,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             double maxHealth = Objects.requireNonNull(attacker.getAttribute(
                     org.bukkit.attribute.Attribute.MAX_HEALTH)).getValue();
             attacker.setHealth(Math.min(maxHealth, attacker.getHealth() + 4.0));
-            attacker.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: "
-                    + ChatColor.WHITE + "Critical Harvest +2 hearts");
         }
     }
 
@@ -573,7 +569,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // A successful smash during the current dash chain refunds the dash cooldown.
         if (tempestDashPending.remove(attacker.getUniqueId())) {
             cooldowns.remove(attacker.getUniqueId() + ":tempest-sky-dash");
-            attacker.sendActionBar(ChatColor.AQUA + "TEMPEST smash connected — Sky Dash reset!");
         }
     }
 
@@ -601,8 +596,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         double damage = e.getFinalDamage();
         if (damage > 0.0) {
             double total = doomcleaverStoredDamage.merge(id, damage, Double::sum);
-            player.sendActionBar(ChatColor.RED + "DOOMCLEAVER stored: "
-                    + String.format(Locale.US, "%.2f", total) + " damage");
         }
     }
 
@@ -611,8 +604,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         UUID id = player.getUniqueId();
         doomcleaverStoredDamage.put(id, 0.0);
         doomcleaverDamageWindowEnd.put(id, System.currentTimeMillis() + doomcleaverWindowSeconds * 1000L);
-        player.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
-                + ChatColor.RED + "DAMAGE RETURN ACTIVE — take damage, then strike within 5 seconds!");
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, .8f, .75f);
         player.getWorld().spawnParticle(Particle.CRIT, player.getLocation().add(0, 1, 0),
                 24, .45, .65, .45, .12);
@@ -620,7 +611,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (doomcleaverDamageWindowEnd.getOrDefault(id, 0L) <= System.currentTimeMillis()) {
                 doomcleaverDamageWindowEnd.remove(id);
                 doomcleaverStoredDamage.remove(id);
-                if (player.isOnline()) player.sendActionBar(ChatColor.GRAY + "DOOMCLEAVER: Damage window ended.");
             }
         }, doomcleaverWindowSeconds * 20L);
     }
@@ -650,9 +640,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     target.setNoDamageTicks(0);
                     target.setLastDamage(0.0);
                     target.damage(storedDamage, attacker);
-                    attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
-                            + ChatColor.RED + "RETURNED " + String.format(Locale.US, "%.2f", storedDamage)
-                            + " damage to " + target.getName() + "!");
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
                             8, .20, .30, .20, .04);
                     target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .65f);
@@ -678,10 +665,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             doomcleaverLastHit.remove(comboKey);
             if (!ready(attacker, "doomcleaver-freeze", 60)) return;
             freezePlayer(target);
-            attacker.sendMessage(ChatColor.DARK_PURPLE + "✦ DOOMCLEAVER: "
-                    + ChatColor.AQUA + "10-HIT COMBO! " + target.getName()
-                    + " is frozen for 10 seconds. Freeze cooldown: 60 seconds.");
-            target.sendMessage(ChatColor.AQUA + "DOOMCLEAVER froze you for 10 seconds.");
             target.getWorld().playSound(target.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 0.55f);
             target.getWorld().spawnParticle(Particle.SNOWFLAKE,
                     target.getLocation().add(0, 1, 0), 12, .22, .45, .22, .01);
@@ -699,7 +682,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             frozenPlayers.remove(id);
             if (target.isOnline()) {
                 target.setVelocity(new Vector(0, 0, 0));
-                target.sendMessage(ChatColor.GREEN + "You can move again.");
             }
         }, 200L);
     }
@@ -723,7 +705,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, .8f, 1.35f);
         p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 10, .24, .45, .24, .035);
         p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation().add(0, 1, 0), 5, .18, .28, .18, .015);
-        p.sendMessage(ChatColor.AQUA + "Last Stand activated.");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (p.isOnline()) p.setInvulnerable(false);
         }, 400L);
@@ -734,7 +715,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         long now = System.currentTimeMillis();
         long until = cooldowns.getOrDefault(key, 0L);
         if (until > now) {
-            p.sendActionBar(ChatColor.RED + ability + " cooldown: " + ((until - now + 999) / 1000) + "s");
             return false;
         }
         cooldowns.put(key, now + seconds * 1000L);
@@ -774,7 +754,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (cleanSlice) {
             if (!ready(p, "voidbreaker-clean-slice", 80)) return;
 
-            p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.RED + "CLEAN SLICE!");
             World world = p.getWorld();
             Vector direction = p.getEyeLocation().getDirection().normalize();
             Location start = p.getEyeLocation().clone().add(direction.clone().multiply(1.0));
@@ -881,9 +860,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         Collections.shuffle(blocks, ThreadLocalRandom.current());
 
-        p.sendActionBar(ChatColor.LIGHT_PURPLE + "VOIDBREAKER: " + ChatColor.DARK_PURPLE + "VOID PULL!");
-        p.sendMessage(ChatColor.DARK_PURPLE + "VOID PULL: " + blocks.size()
-                + " blocks pulled, " + caught.size() + " player(s) trapped for 20 seconds.");
         world.playSound(center, Sound.ENTITY_WARDEN_SONIC_BOOM, .9f, .55f);
         world.spawnParticle(Particle.SQUID_INK, center.clone().add(0, 1, 0),
                 24, .8, .65, .8, .025);
@@ -1029,8 +1005,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         World world = p.getWorld();
         Vector direction = p.getEyeLocation().getDirection().normalize();
         Location launch = p.getEyeLocation().clone();
-        p.sendMessage(ChatColor.AQUA + "✦ SKYPIERCER: " + ChatColor.WHITE
-                + "HARPOON THROWN!");
         world.playSound(launch, Sound.ITEM_TRIDENT_THROW, 1.0f, 0.8f);
 
         new BukkitRunnable() {
@@ -1061,8 +1035,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
                             5, .16, .24, .16, .025);
                     world.playSound(target.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, .75f);
-                    p.sendMessage(ChatColor.AQUA + "✦ SKYPIERCER: " + ChatColor.WHITE
-                            + "TARGET IMPALED — REELING IN!");
 
                     new BukkitRunnable() {
                         int reelTicks = 0;
@@ -1113,8 +1085,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             target.damage(41.67, p);
         }
 
-        p.sendMessage(ChatColor.AQUA + "✦ TIDEBREAKER: " + ChatColor.WHITE
-                + "WHIRLPOOL! " + caught.size() + " target(s) caught.");
         world.playSound(p.getLocation(), Sound.BLOCK_CONDUIT_ACTIVATE, 1.2f, .7f);
         world.playSound(center, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.2f, .65f);
         world.spawnParticle(Particle.FLASH, center, 1);
@@ -1197,7 +1167,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void beginStormloaderCharge(Player player) {
         UUID id = player.getUniqueId();
         if (!ready(player, "stormloader-rapid-fire", 60)) return;
-        player.sendMessage(ChatColor.YELLOW + "STORMLOADER charging... Keep it equipped for 10 seconds.");
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, .9f, .8f);
 
         Bukkit.getScheduler().runTaskLater(this, () -> {
@@ -1205,10 +1174,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             ItemStack held = player.getInventory().getItemInMainHand();
             if (held.getType() != Material.CROSSBOW || !isCustomWeapon(held)
                     || !hasWeaponName(held, "STORMLOADER")) {
-                player.sendMessage(ChatColor.RED + "STORMLOADER charge cancelled: keep the crossbow in your main hand.");
                 return;
             }
-            player.sendMessage(ChatColor.LIGHT_PURPLE + "✦ STORMLOADER: " + ChatColor.RED + "RAPID FIRE!");
             player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 1.6f);
             new BukkitRunnable() {
                 int ticks = 0;
@@ -1220,14 +1187,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                     ItemStack current = player.getInventory().getItemInMainHand();
                     if (current.getType() != Material.CROSSBOW || !isCustomWeapon(current)
                             || !hasWeaponName(current, "STORMLOADER")) {
-                        player.sendMessage(ChatColor.RED + "STORMLOADER rapid fire ended.");
                         cancel();
                         return;
                     }
                     int arrowSlot = findArrowSlot(player);
                     boolean infiniteAmmo = current.containsEnchantment(Enchantment.INFINITY);
                     if (arrowSlot < 0 && !infiniteAmmo) {
-                        player.sendMessage(ChatColor.RED + "STORMLOADER stopped: you're out of arrows.");
                         cancel();
                         return;
                     }
