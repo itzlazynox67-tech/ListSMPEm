@@ -977,9 +977,15 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             Location candidate = origin.clone().add(direction.clone().multiply(distance));
             candidate.setYaw(origin.getYaw());
             candidate.setPitch(origin.getPitch());
-            Location rayEnd = rayStart.clone().add(direction.clone().multiply(distance));
-            boolean blocked = player.getWorld().rayTraceBlocks(rayStart,
-                    direction, distance, org.bukkit.FluidCollisionMode.NEVER, true) != null;
+            boolean blocked = player.getWorld().rayTraceBlocks(
+                    origin.clone().add(0, .15, 0), direction, distance,
+                    org.bukkit.FluidCollisionMode.NEVER, true) != null
+                    || player.getWorld().rayTraceBlocks(
+                    origin.clone().add(0, 1.0, 0), direction, distance,
+                    org.bukkit.FluidCollisionMode.NEVER, true) != null
+                    || player.getWorld().rayTraceBlocks(
+                    origin.clone().add(0, 1.75, 0), direction, distance,
+                    org.bukkit.FluidCollisionMode.NEVER, true) != null;
             if (!blocked && candidate.getBlock().isPassable()
                     && candidate.clone().add(0, 1, 0).getBlock().isPassable()
                     && candidate.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
