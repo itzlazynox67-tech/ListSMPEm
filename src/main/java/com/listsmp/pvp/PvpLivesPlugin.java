@@ -49,6 +49,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> creatorsVeilActive = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsChestChargeExpiry = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsLeggingsCooldown = new ConcurrentHashMap<>();
+    private final Set<UUID> creatorsBootsAirborne = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
@@ -415,9 +416,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                 "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Blink Step: sneak to teleport up to 4 blocks forward (12s cooldown)"));
+                "Blink Step: press swap-hands (F) to teleport up to 4 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
-                "Tempest-style Double Jump + Ground Smash + no fall damage"));
+                "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage"));
         player.openInventory(menu);
     }
 
@@ -594,15 +595,37 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
         if (hasSkyfallBoots(player)) {
+            // Prevent fall damage; the smash is handled on landing, even for tiny drops.
             e.setCancelled(true);
             player.setFallDistance(0.0f);
-            skyfallGroundSmash(player);
             return;
         }
         if (!tempestFallDamageEnabled || !hasTempestAnywhere(player)) return;
 
         e.setCancelled(true);
         player.setFallDistance(0.0f);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onCreatorsBootsMove(PlayerMoveEvent e) {
+        Player player = e.getPlayer();
+        if (!hasSkyfallBoots(player) || player.getGameMode() == GameMode.CREATIVE
+                || player.getGameMode() == GameMode.SPECTATOR) {
+            creatorsBootsAirborne.remove(player.getUniqueId());
+            return;
+        }
+        UUID id = player.getUniqueId();
+        if (!player.isOnGround()) {
+            creatorsBootsAirborne.add(id);
+            return;
+        }
+        if (!creatorsBootsAirborne.remove(id)) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (player.isOnline() && hasSkyfallBoots(player) && player.isOnGround()) {
+                player.setFallDistance(0.0f);
+                skyfallGroundSmash(player);
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -838,8 +861,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                         "Second Wind: landing a hit restores half a heart"),
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                        "Blink Step: sneak to teleport up to 4 blocks forward (12s cooldown)"),
-                createSkyfallPiece(Material.DIAMOND_BOOTS, "boots", "Double Jump + Ground Smash + no fall damage")
+                        "Blink Step: press swap-hands (F) to teleport up to 4 blocks forward (12s cooldown)"),
+                createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
+                        "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage")
         };
         for (ItemStack piece : set) {
             Map<Integer, ItemStack> leftovers = player.getInventory().addItem(piece);
@@ -911,12 +935,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         });
     }
 
-    // CREATORS LEGGINGS: sneak to blink forward to the nearest safe landing spot.
+    // CREATORS LEGGINGS: press swap-hands (F) to blink forward; crouch is reserved for the helmet.
     @EventHandler
-    public void onCreatorsLeggingsBlink(PlayerToggleSneakEvent e) {
-        if (!e.isSneaking()) return;
+    public void onCreatorsLeggingsBlink(PlayerSwapHandItemsEvent e) {
         Player player = e.getPlayer();
         if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) return;
+        e.setCancelled(true);
         long now = System.currentTimeMillis();
         if (creatorsLeggingsCooldown.getOrDefault(player.getUniqueId(), 0L) > now) return;
 
@@ -964,7 +988,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         for (Entity entity : world.getNearbyEntities(center, 5, 2.5, 5)) {
             if (!(entity instanceof Player target) || target == player || target.isDead()) continue;
             if (target.getLocation().distanceSquared(center) > 25.0) continue;
-            target.damage(8.0, player);
+            target.damage(12.0, player);
             Vector knockback = target.getLocation().toVector().subtract(center.toVector());
             if (knockback.lengthSquared() < .01) knockback = new Vector(0, 0, 1);
             target.setVelocity(knockback.normalize().multiply(.75).setY(.38));
