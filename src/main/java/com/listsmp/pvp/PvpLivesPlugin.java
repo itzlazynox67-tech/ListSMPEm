@@ -54,6 +54,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private double tempestDoubleJumpForward = 1.00;
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
+    private NamespacedKey harpoonProjectileKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
@@ -74,6 +75,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 getConfig().getDouble("abilities.tempest.double-jump-forward", 1.00)));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
+        harpoonProjectileKey = new NamespacedKey(this, "skypiercer_harpoon_projectile");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
         for (String id : livesData.getKeys(false)) {
@@ -1005,68 +1007,66 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void throwHarpoon(Player p) {
         if (!ready(p, "skypiercer-harpoon", 20)) return;
 
-        World world = p.getWorld();
-        Vector direction = p.getEyeLocation().getDirection().normalize();
-        Location launch = p.getEyeLocation().clone();
-        world.playSound(launch, Sound.ITEM_TRIDENT_THROW, 1.0f, 0.8f);
+        // Launch a real trident projectile carrying the custom spear item.
+        // The held Netherite Spear remains a normal spear for melee combat.
+        Trident projectile = p.launchProjectile(Trident.class);
+        ItemStack spearItem = p.getInventory().getItemInMainHand().clone();
+        spearItem.setAmount(1);
+        projectile.setItem(spearItem);
+        projectile.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+        projectile.setDamage(0.0);
+        projectile.getPersistentDataContainer().set(
+                harpoonProjectileKey, PersistentDataType.BYTE, (byte) 1);
+        projectile.setVelocity(p.getEyeLocation().getDirection().normalize().multiply(2.7));
+        projectile.setShooter(p);
 
-        new BukkitRunnable() {
-            Location point = launch.clone();
-            int ticks = 0;
+        Location launch = p.getEyeLocation();
+        p.getWorld().playSound(launch, Sound.ITEM_TRIDENT_THROW, 1.0f, 0.8f);
+        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, launch, 5, .08, .08, .08, .025);
+    }
 
-            @Override public void run() {
-                if (!p.isOnline() || !p.getWorld().equals(world) || ticks++ >= 30) {
-                    cancel();
-                    return;
+    @EventHandler(ignoreCancelled = true)
+    public void onHarpoonProjectileHit(ProjectileHitEvent e) {
+        if (!(e.getEntity() instanceof Trident projectile)
+                || !projectile.getPersistentDataContainer().has(
+                        harpoonProjectileKey, PersistentDataType.BYTE)
+                || !(projectile.getShooter() instanceof Player shooter)) return;
+
+        projectile.getPersistentDataContainer().remove(harpoonProjectileKey);
+        if (e.getHitEntity() instanceof Player target && target != shooter && !target.isDead()) {
+            target.damage(34.82, shooter);
+            target.getWorld().spawnParticle(Particle.CRIT,
+                    target.getLocation().add(0, 1, 0), 8, .2, .3, .2, .04);
+            target.getWorld().playSound(target.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, .75f);
+
+            new BukkitRunnable() {
+                int reelTicks = 0;
+
+                @Override public void run() {
+                    if (!shooter.isOnline() || !target.isOnline()
+                            || !shooter.getWorld().equals(target.getWorld()) || target.isDead()
+                            || reelTicks++ >= 12) {
+                        cancel();
+                        return;
+                    }
+                    Vector pull = shooter.getLocation().add(0, 1, 0).toVector()
+                            .subtract(target.getLocation().toVector());
+                    if (pull.lengthSquared() < 2.25) {
+                        target.setVelocity(new Vector(0, .12, 0));
+                        cancel();
+                        return;
+                    }
+                    target.setVelocity(pull.normalize().multiply(1.05).setY(.28));
+                    target.getWorld().spawnParticle(Particle.CRIT,
+                            target.getLocation().add(0, 1, 0), 1, .05, .08, .05, .003);
                 }
-                point.add(direction.clone().multiply(1.15));
-                world.spawnParticle(Particle.CRIT, point, 2, .035, .035, .035, .008);
-                world.spawnParticle(Particle.SWEEP_ATTACK, point, 1, .05, .05, .05, 0);
-                world.spawnParticle(Particle.CLOUD, point, 1, .035, .035, .035, .003);
-
-                if (point.getBlock().getType().isSolid()) {
-                    world.playSound(point, Sound.BLOCK_CHAIN_HIT, .8f, 1.2f);
-                    cancel();
-                    return;
-                }
-
-                for (Entity entity : world.getNearbyEntities(point, .8, .8, .8)) {
-                    if (!(entity instanceof Player target) || target == p || !target.isOnline()) continue;
-
-                    target.damage(34.82, p);
-                    target.setVelocity(new Vector(0, 0, 0));
-                    world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
-                            5, .16, .24, .16, .025);
-                    world.playSound(target.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, .75f);
-
-                    new BukkitRunnable() {
-                        int reelTicks = 0;
-
-                        @Override public void run() {
-                            if (!p.isOnline() || !target.isOnline()
-                                    || !p.getWorld().equals(target.getWorld()) || target.isDead()
-                                    || reelTicks++ >= 12) {
-                                cancel();
-                                return;
-                            }
-                            Vector pull = p.getLocation().add(0, 1, 0).toVector()
-                                    .subtract(target.getLocation().toVector());
-                            if (pull.lengthSquared() < 2.25) {
-                                target.setVelocity(new Vector(0, .12, 0));
-                                cancel();
-                                return;
-                            }
-                            target.setVelocity(pull.normalize().multiply(1.05).setY(.28));
-                            target.getWorld().spawnParticle(Particle.CRIT,
-                                    target.getLocation().add(0, 1, 0), 1, .05, .08, .05, .003);
-                        }
-                    }.runTaskTimer(PvpLivesPlugin.this, 0L, 2L);
-
-                    cancel();
-                    return;
-                }
-            }
-        }.runTaskTimer(this, 0L, 1L);
+            }.runTaskTimer(PvpLivesPlugin.this, 0L, 2L);
+        } else if (e.getHitBlock() != null) {
+            projectile.getWorld().playSound(projectile.getLocation(),
+                    Sound.BLOCK_CHAIN_HIT, .8f, 1.2f);
+        }
+        // Remove it after impact; this custom harpoon is not a pickup item.
+        Bukkit.getScheduler().runTask(this, projectile::remove);
     }
 
     private void tidalCrash(Player p) {
