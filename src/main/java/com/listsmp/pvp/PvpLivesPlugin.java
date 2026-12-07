@@ -796,12 +796,37 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             armorMeta.setTrim(new ArmorTrim(TrimMaterial.NETHERITE, pattern));
         }
         meta.addEnchant(Enchantment.PROTECTION, 5, true);
+        List<String> enchantmentLore = new ArrayList<>();
+        enchantmentLore.add(ChatColor.GRAY + "Protection V");
+        switch (piece.toLowerCase(Locale.ROOT)) {
+            case "helmet" -> {
+                meta.addEnchant(Enchantment.RESPIRATION, 3, true);
+                meta.addEnchant(Enchantment.AQUA_AFFINITY, 1, true);
+                enchantmentLore.add(ChatColor.GRAY + "Respiration III");
+                enchantmentLore.add(ChatColor.GRAY + "Aqua Affinity I");
+            }
+            case "leggings" -> {
+                meta.addEnchant(Enchantment.SWIFT_SNEAK, 3, true);
+                enchantmentLore.add(ChatColor.GRAY + "Swift Sneak III");
+            }
+            case "boots" -> {
+                meta.addEnchant(Enchantment.FEATHER_FALLING, 4, true);
+                meta.addEnchant(Enchantment.DEPTH_STRIDER, 3, true);
+                meta.addEnchant(Enchantment.SOUL_SPEED, 3, true);
+                enchantmentLore.add(ChatColor.GRAY + "Feather Falling IV");
+                enchantmentLore.add(ChatColor.GRAY + "Depth Strider III");
+                enchantmentLore.add(ChatColor.GRAY + "Soul Speed III");
+            }
+            default -> { }
+        }
         meta.getPersistentDataContainer().set(skyfallArmorKey, PersistentDataType.STRING, piece.toLowerCase(Locale.ROOT));
-        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
-                ChatColor.AQUA + "✧ Passive: " + ChatColor.WHITE + passive,
-                ChatColor.GRAY + "Protection V",
-                ChatColor.GRAY + "Unbreakable",
-                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        List<String> lore = new ArrayList<>();
+        lore.add(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━");
+        lore.add(ChatColor.AQUA + "✧ Passive: " + ChatColor.WHITE + passive);
+        lore.addAll(enchantmentLore);
+        lore.add(ChatColor.GRAY + "Unbreakable");
+        lore.add(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━");
+        meta.setLore(lore);
         item.setItemMeta(meta);
         return item;
     }
