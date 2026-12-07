@@ -384,7 +384,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "DAMAGE RETURN", "Right-click to store all damage taken for 5 seconds; your next hit returns the total  •  2-minute cooldown"));
         menu.setItem(12, createDashMace());
         menu.setItem(13, menuItem(Material.TRIDENT, "TIDEBREAKER",
-                "WATER TORNADO", "Pulls nearby targets into a floating water tornado  •  18s cooldown"));
+                "CHAIN LIGHTNING", "Sneak + right-click to strike the player you aim at, then chain lightning to up to 2 nearby players  •  18s cooldown"));
         menu.setItem(14, menuItem(Material.BOW, "DRAGONFIRE BOW",
                 "EXPLOSIVE SHOT", "Explosive arrow impact  •  No cooldown"));
         menu.setItem(15, menuItem(Material.CROSSBOW, "STORMLOADER",
@@ -1072,57 +1072,69 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void tidalCrash(Player p) {
         if (!ready(p, "tidal-crash", 18)) return;
 
-        // A grounded water shockwave replaces the floating tornado.
+        // Chain Lightning: strike the first player in the direction the trident user
+        // is aiming, then jump to up to two nearby players. Lightning is visual-only;
+        // damage uses Bukkit's normal damage pipeline so Totems still work.
         World world = p.getWorld();
-        Location origin = p.getLocation().clone().add(0, 0.15, 0);
-        world.playSound(origin, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, .8f);
-        world.playSound(origin, Sound.ENTITY_PLAYER_SPLASH, .9f, .7f);
-        world.spawnParticle(Particle.SPLASH, origin, 18, .35, .08, .35, .04);
-        world.spawnParticle(Particle.BUBBLE, origin, 10, .28, .08, .28, .025);
+        Location eye = p.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        Player first = null;
+        double bestDistance = 25.0;
 
-        Set<UUID> hit = new HashSet<>();
-        new BukkitRunnable() {
-            int tick = 0;
-            double previousRadius = 0.8;
-
-            @Override public void run() {
-                if (!p.isOnline() || !p.getWorld().equals(world) || tick >= 10) {
-                    cancel();
-                    return;
-                }
-                double radius = 1.0 + tick * 0.55;
-                for (int point = 0; point < 32; point++) {
-                    double angle = (Math.PI * 2.0 * point) / 32.0;
-                    Location particle = origin.clone().add(Math.cos(angle) * radius, 0.12,
-                            Math.sin(angle) * radius);
-                    world.spawnParticle(Particle.SPLASH, particle, 1, .03, .04, .03, .005);
-                    if (point % 2 == 0) {
-                        world.spawnParticle(Particle.BUBBLE, particle, 1, .02, .03, .02, .003);
-                    }
-                }
-                for (Entity entity : world.getNearbyEntities(origin, radius + .7, 1.8, radius + .7)) {
-                    if (!(entity instanceof Player target) || target.equals(p) || target.isDead()
-                            || hit.contains(target.getUniqueId())) continue;
-                    double distance = target.getLocation().distance(origin);
-                    if (distance < previousRadius - .8 || distance > radius + .65) continue;
-                    hit.add(target.getUniqueId());
-                    target.damage(8.0, p);
-                    Vector outward = target.getLocation().toVector().subtract(origin.toVector());
-                    outward.setY(0);
-                    if (outward.lengthSquared() < 0.001) outward = p.getLocation().getDirection().setY(0);
-                    if (outward.lengthSquared() > 0.001) {
-                        Vector push = outward.normalize().multiply(.85);
-                        push.setY(Math.min(0.08, target.getVelocity().getY()));
-                        target.setVelocity(new Vector(push.getX(), push.getY(), push.getZ()));
-                    }
-                    world.spawnParticle(Particle.SPLASH,
-                            target.getLocation().add(0, .8, 0), 7, .18, .20, .18, .02);
-                    world.playSound(target.getLocation(), Sound.ENTITY_PLAYER_SPLASH, .8f, 1.2f);
-                }
-                previousRadius = radius;
-                tick++;
+        for (Entity entity : p.getNearbyEntities(25, 25, 25)) {
+            if (!(entity instanceof Player target) || target == p || target.isDead()
+                    || !target.getWorld().equals(world)) continue;
+            Vector toward = target.getEyeLocation().toVector().subtract(eye.toVector());
+            double distance = toward.length();
+            if (distance > 25.0 || distance < 0.1) continue;
+            if (direction.dot(toward.normalize()) < 0.88) continue;
+            if (distance < bestDistance && p.hasLineOfSight(target)) {
+                first = target;
+                bestDistance = distance;
             }
-        }.runTaskTimer(this, 0L, 1L);
+        }
+
+        world.playSound(p.getLocation(), Sound.ITEM_TRIDENT_THUNDER, 1.0f, 1.0f);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, eye.clone().add(direction.clone().multiply(1.2)),
+                18, .18, .18, .18, .12);
+        if (first == null) {
+            world.spawnParticle(Particle.ELECTRIC_SPARK,
+                    p.getLocation().add(direction.multiply(3.0)).add(0, 1, 0),
+                    14, .35, .35, .35, .08);
+            return;
+        }
+
+        List<Player> chain = new ArrayList<>();
+        chain.add(first);
+        Player previous = first;
+        while (chain.size() < 3) {
+            Player next = null;
+            double nearest = 7.0;
+            for (Entity entity : previous.getNearbyEntities(7, 7, 7)) {
+                if (!(entity instanceof Player candidate) || candidate == p
+                        || candidate.isDead() || chain.contains(candidate)) continue;
+                double distance = candidate.getLocation().distance(previous.getLocation());
+                if (distance < nearest) {
+                    nearest = distance;
+                    next = candidate;
+                }
+            }
+            if (next == null) break;
+            chain.add(next);
+            previous = next;
+        }
+
+        for (int i = 0; i < chain.size(); i++) {
+            Player target = chain.get(i);
+            Location strikeAt = target.getLocation().add(0, .2, 0);
+            world.strikeLightningEffect(strikeAt);
+            world.spawnParticle(Particle.ELECTRIC_SPARK,
+                    target.getLocation().add(0, 1, 0), 28, .35, .55, .35, .16);
+            world.spawnParticle(Particle.FLASH, target.getLocation().add(0, 1, 0), 1);
+            world.playSound(target.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER,
+                    .8f, 1.25f - (i * .12f));
+            target.damage(8.0, p);
+        }
     }
 
     private void beginStormloaderCharge(Player player) {
