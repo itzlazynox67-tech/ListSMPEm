@@ -49,6 +49,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> creatorsVeilActive = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsChestChargeExpiry = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsLeggingsCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Boolean> creatorsForwardHeld = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> creatorsLastForwardTap = new ConcurrentHashMap<>();
     private final Set<UUID> creatorsBootsAirborne = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
@@ -416,7 +418,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                 "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"));
+                "Blink Step: double-tap W to teleport up to 8 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                 "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage"));
         player.openInventory(menu);
@@ -935,13 +937,32 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         });
     }
 
-    // CREATORS LEGGINGS: press Q (drop key) to blink; the drop is cancelled so no item is lost.
+    // CREATORS LEGGINGS: double-tap W to blink forward.
     @EventHandler
-    public void onCreatorsLeggingsBlink(PlayerDropItemEvent e) {
+    public void onCreatorsLeggingsInput(PlayerInputEvent e) {
         Player player = e.getPlayer();
-        if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) return;
-        e.setCancelled(true);
+        UUID id = player.getUniqueId();
+        boolean forward = e.getInput().isForward();
+        boolean wasForward = creatorsForwardHeld.getOrDefault(id, false);
+        creatorsForwardHeld.put(id, forward);
+
+        if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) {
+            creatorsLastForwardTap.remove(id);
+            return;
+        }
+        if (!forward || wasForward) return;
+
         long now = System.currentTimeMillis();
+        long previousTap = creatorsLastForwardTap.getOrDefault(id, 0L);
+        if (now - previousTap <= 350L) {
+            creatorsLastForwardTap.remove(id);
+            blinkCreatorsLeggings(player, now);
+        } else {
+            creatorsLastForwardTap.put(id, now);
+        }
+    }
+
+    private void blinkCreatorsLeggings(Player player, long now) {
         if (creatorsLeggingsCooldown.getOrDefault(player.getUniqueId(), 0L) > now) return;
 
         Vector direction = player.getLocation().getDirection().setY(0);
@@ -967,7 +988,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.setFallDistance(0.0f);
         player.getWorld().playSound(origin, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
         player.getWorld().playSound(destination, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.6f);
-        player.getWorld().spawnParticle(Particle.PORTAL, origin.add(0, 1, 0), 28, .35, .55, .35, .25);
+        player.getWorld().spawnParticle(Particle.PORTAL, origin.clone().add(0, 1, 0), 28, .35, .55, .35, .25);
         player.getWorld().spawnParticle(Particle.PORTAL, destination.clone().add(0, 1, 0),
                 28, .35, .55, .35, .25);
     }
