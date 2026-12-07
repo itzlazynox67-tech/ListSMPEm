@@ -41,6 +41,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> creatorsChestCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> creatorsLeggingsCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
@@ -116,7 +119,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (lifeDisplayEnabled) updateLifeHearts(p);
-                    applySkyfallPassives(p);
                 }
             }
         }.runTaskTimer(this, 1L, 20L);
@@ -404,11 +406,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                "Night Vision + Water Breathing"));
+                "Hunter's Mark: melee hits reveal players for 3 seconds (8s cooldown)"));
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
-                "Resistance I"));
+                "Aegis Pulse: being hit by a player blasts nearby enemies away (10s cooldown)"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Speed I"));
+                "Phantom Burst: starting a sprint launches you forward (10s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                 "Tempest-style Double Jump + Ground Smash + no fall damage"));
         player.openInventory(menu);
@@ -794,9 +796,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
     private void giveSkyfallArmor(Player player) {
         ItemStack[] set = {
-                createSkyfallPiece(Material.DIAMOND_HELMET, "helmet", "Night Vision + Water Breathing"),
-                createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate", "Resistance I"),
-                createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings", "Speed I"),
+                createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
+                        "Hunter's Mark: melee hits reveal players for 3 seconds (8s cooldown)"),
+                createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
+                        "Aegis Pulse: being hit by a player blasts nearby enemies away (10s cooldown)"),
+                createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
+                        "Phantom Burst: starting a sprint launches you forward (10s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots", "Double Jump + Ground Smash + no fall damage")
         };
         for (ItemStack piece : set) {
@@ -808,24 +813,67 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.sendMessage(ChatColor.AQUA + "✦ Skyfall Armor set given.");
     }
 
-    private void applySkyfallPassives(Player player) {
-        if (player.getGameMode() == GameMode.SPECTATOR) return;
-        ItemStack helmet = player.getInventory().getHelmet();
-        ItemStack chest = player.getInventory().getChestplate();
-        ItemStack legs = player.getInventory().getLeggings();
-        if (isSkyfallPiece(helmet) && "helmet".equals(helmet.getItemMeta().getPersistentDataContainer()
-                .get(skyfallArmorKey, PersistentDataType.STRING))) {
-            player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 260, 0, false, false, false));
-            player.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, 260, 0, false, false, false));
+    // CREATORS HELMET: mark the player you hit so they remain visible through walls.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCreatorsHelmetHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player attacker)
+                || !(e.getEntity() instanceof Player target)
+                || !isCreatorsArmor(attacker.getInventory().getHelmet(), "helmet")) return;
+        long now = System.currentTimeMillis();
+        if (creatorsHelmetCooldown.getOrDefault(attacker.getUniqueId(), 0L) > now) return;
+        creatorsHelmetCooldown.put(attacker.getUniqueId(), now + 8000L);
+        target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 60, 0, false, false, true));
+        target.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
+                target.getLocation().add(0, 1, 0), 12, .35, .55, .35, .03);
+        attacker.getWorld().playSound(attacker.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.7f);
+    }
+
+    // CREATORS CHESTPLATE: a defensive pulse knocks nearby attackers away.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCreatorsChestplateHit(EntityDamageByEntityEvent e) {
+        if (!(e.getEntity() instanceof Player wearer)
+                || !(e.getDamager() instanceof Player)
+                || !isCreatorsArmor(wearer.getInventory().getChestplate(), "chestplate")) return;
+        long now = System.currentTimeMillis();
+        if (creatorsChestCooldown.getOrDefault(wearer.getUniqueId(), 0L) > now) return;
+        creatorsChestCooldown.put(wearer.getUniqueId(), now + 10000L);
+        Location center = wearer.getLocation().clone();
+        wearer.getWorld().playSound(center, Sound.ITEM_SHIELD_BLOCK, 1.0f, .7f);
+        wearer.getWorld().spawnParticle(Particle.FLASH, center.clone().add(0, 1, 0), 1);
+        wearer.getWorld().spawnParticle(Particle.CLOUD, center.clone().add(0, 1, 0),
+                28, 1.2, .6, 1.2, .08);
+        for (Entity nearby : wearer.getWorld().getNearbyEntities(center, 4.5, 3.0, 4.5)) {
+            if (!(nearby instanceof Player enemy) || enemy == wearer || enemy.isDead()) continue;
+            Vector away = enemy.getLocation().toVector().subtract(center.toVector());
+            if (away.lengthSquared() < .01) away = new Vector(0, 0, 1);
+            enemy.setVelocity(away.normalize().multiply(1.05).setY(.38));
         }
-        if (isSkyfallPiece(chest) && "chestplate".equals(chest.getItemMeta().getPersistentDataContainer()
-                .get(skyfallArmorKey, PersistentDataType.STRING))) {
-            player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 0, false, false, false));
-        }
-        if (isSkyfallPiece(legs) && "leggings".equals(legs.getItemMeta().getPersistentDataContainer()
-                .get(skyfallArmorKey, PersistentDataType.STRING))) {
-            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0, false, false, false));
-        }
+    }
+
+    // CREATORS LEGGINGS: toggling sprint launches the wearer forward.
+    @EventHandler
+    public void onCreatorsLeggingsSprint(PlayerToggleSprintEvent e) {
+        if (!e.isSprinting()) return;
+        Player player = e.getPlayer();
+        if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) return;
+        long now = System.currentTimeMillis();
+        if (creatorsLeggingsCooldown.getOrDefault(player.getUniqueId(), 0L) > now) return;
+        creatorsLeggingsCooldown.put(player.getUniqueId(), now + 10000L);
+        Vector direction = player.getLocation().getDirection().setY(0);
+        if (direction.lengthSquared() < .001) return;
+        direction.normalize();
+        Vector velocity = player.getVelocity().multiply(.35)
+                .add(direction.multiply(1.15)).setY(Math.max(.18, player.getVelocity().getY()));
+        player.setVelocity(velocity);
+        Location effect = player.getLocation().add(0, .8, 0);
+        player.getWorld().playSound(effect, Sound.ENTITY_BREEZE_JUMP, .8f, 1.35f);
+        player.getWorld().spawnParticle(Particle.CLOUD, effect, 16, .35, .25, .35, .04);
+        player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, effect, 8, .25, .2, .25, .03);
+    }
+
+    private boolean isCreatorsArmor(ItemStack item, String piece) {
+        return isSkyfallPiece(item) && piece.equals(item.getItemMeta()
+                .getPersistentDataContainer().get(skyfallArmorKey, PersistentDataType.STRING));
     }
 
     private void skyfallGroundSmash(Player player) {
