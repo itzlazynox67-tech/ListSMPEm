@@ -46,6 +46,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> creatorsVeilActive = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsChestChargeExpiry = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsLeggingsCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
@@ -410,9 +411,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                "Arrow Ward: cancels one incoming projectile (12s cooldown)"));
+                "Phantom Veil: crouch to become truly invisible for 8 seconds (30s cooldown)"));
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
-                "Countercharge: after taking a player hit, your next hit deals +4 damage (5s window)"));
+                "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                 "Blink Step: sneak to teleport up to 4 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
@@ -787,21 +788,18 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (meta instanceof ArmorMeta armorMeta) {
             TrimPattern pattern = switch (piece) {
                 case "helmet" -> TrimPattern.SILENCE;
-                case "chestplate" -> TrimPattern.WARD;
-                case "leggings" -> TrimPattern.RIB;
-                case "boots" -> TrimPattern.SPIRE;
+                case "chestplate" -> TrimPattern.DUNE;
+                case "leggings" -> TrimPattern.SILENCE;
+                case "boots" -> TrimPattern.BOLT;
                 default -> TrimPattern.SENTRY;
             };
             armorMeta.setTrim(new ArmorTrim(TrimMaterial.NETHERITE, pattern));
         }
         meta.addEnchant(Enchantment.PROTECTION, 5, true);
-        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
-        meta.addEnchant(Enchantment.MENDING, 1, true);
-        meta.addEnchant(Enchantment.THORNS, 3, true);
         meta.getPersistentDataContainer().set(skyfallArmorKey, PersistentDataType.STRING, piece.toLowerCase(Locale.ROOT));
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Passive: " + ChatColor.WHITE + passive,
-                ChatColor.GRAY + "Protection V · Unbreaking III · Mending · Thorns III",
+                ChatColor.GRAY + "Protection V",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
         item.setItemMeta(meta);
@@ -811,9 +809,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void giveSkyfallArmor(Player player) {
         ItemStack[] set = {
                 createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                        "Arrow Ward: cancels one incoming projectile (12s cooldown)"),
+                        "Phantom Veil: crouch to become truly invisible for 8 seconds (30s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
-                        "Countercharge: after taking a player hit, your next hit deals +4 damage (5s window)"),
+                        "Second Wind: landing a hit restores half a heart"),
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                         "Blink Step: sneak to teleport up to 4 blocks forward (12s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots", "Double Jump + Ground Smash + no fall damage")
@@ -827,50 +825,65 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.sendMessage(ChatColor.AQUA + "✦ Skyfall Armor set given.");
     }
 
-    // CREATORS HELMET: automatically nullifies one projectile hit every 12 seconds.
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onCreatorsHelmetProjectile(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof Player wearer)
-                || !(e.getDamager() instanceof Projectile projectile)
-                || !isCreatorsArmor(wearer.getInventory().getHelmet(), "helmet")) return;
+    // CREATORS HELMET: crouching activates a full vanish for 8 seconds; 30-second cooldown.
+    @EventHandler
+    public void onCreatorsHelmetPhantomVeil(PlayerToggleSneakEvent e) {
+        if (!e.isSneaking()) return;
+        Player wearer = e.getPlayer();
+        if (!isCreatorsArmor(wearer.getInventory().getHelmet(), "helmet")) return;
+        UUID id = wearer.getUniqueId();
         long now = System.currentTimeMillis();
-        if (creatorsHelmetCooldown.getOrDefault(wearer.getUniqueId(), 0L) > now) return;
-        creatorsHelmetCooldown.put(wearer.getUniqueId(), now + 12000L);
-        e.setCancelled(true);
-        projectile.remove();
+        if (creatorsHelmetCooldown.getOrDefault(id, 0L) > now) return;
+        creatorsHelmetCooldown.put(id, now + 30000L);
+        creatorsVeilActive.put(id, now + 8000L);
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (viewer != wearer) viewer.hidePlayer(this, wearer);
+        }
         Location point = wearer.getLocation().add(0, 1, 0);
-        wearer.getWorld().playSound(point, Sound.ITEM_SHIELD_BLOCK, .9f, 1.5f);
-        wearer.getWorld().spawnParticle(Particle.FLASH, point, 1);
-        wearer.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, point, 18, .4, .5, .4, .04);
+        wearer.getWorld().playSound(point, Sound.ENTITY_ENDERMAN_AMBIENT, .8f, 1.6f);
+        wearer.getWorld().spawnParticle(Particle.PORTAL, point, 24, .35, .55, .35, .18);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            creatorsVeilActive.remove(id);
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (viewer != wearer) viewer.showPlayer(this, wearer);
+            }
+            if (wearer.isOnline()) {
+                Location end = wearer.getLocation().add(0, 1, 0);
+                wearer.getWorld().spawnParticle(Particle.REVERSE_PORTAL, end, 18, .3, .45, .3, .08);
+                wearer.getWorld().playSound(end, Sound.ENTITY_ENDERMAN_TELEPORT, .7f, 1.4f);
+            }
+        }, 160L);
     }
 
-    // CREATORS CHESTPLATE: taking a hit from a player charges the wearer's next attack.
+    // Keep players who join during an active Phantom Veil from seeing its wearer.
+    @EventHandler
+    public void onJoinDuringPhantomVeil(PlayerJoinEvent e) {
+        Player joining = e.getPlayer();
+        long now = System.currentTimeMillis();
+        for (Player hidden : Bukkit.getOnlinePlayers()) {
+            if (hidden == joining) continue;
+            if (creatorsVeilActive.getOrDefault(hidden.getUniqueId(), 0L) > now) {
+                joining.hidePlayer(this, hidden);
+            }
+        }
+    }
+
+    // CREATORS CHESTPLATE: successful hits on players restore half a heart.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onCreatorsChestplateCharged(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof Player wearer)
-                || !(e.getDamager() instanceof Player)
-                || !isCreatorsArmor(wearer.getInventory().getChestplate(), "chestplate")) return;
-        creatorsChestChargeExpiry.put(wearer.getUniqueId(), System.currentTimeMillis() + 5000L);
-        Location point = wearer.getLocation().add(0, 1, 0);
-        wearer.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, point, 10, .35, .45, .35, .04);
-        wearer.getWorld().playSound(point, Sound.BLOCK_BEACON_POWER_SELECT, .7f, 1.8f);
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onCreatorsChestplateCounterattack(EntityDamageByEntityEvent e) {
+    public void onCreatorsChestplateSecondWind(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
                 || !(e.getEntity() instanceof Player)
-                || !isCreatorsArmor(attacker.getInventory().getChestplate(), "chestplate")) return;
-        long expiry = creatorsChestChargeExpiry.getOrDefault(attacker.getUniqueId(), 0L);
-        if (expiry < System.currentTimeMillis()) {
-            creatorsChestChargeExpiry.remove(attacker.getUniqueId());
-            return;
-        }
-        creatorsChestChargeExpiry.remove(attacker.getUniqueId());
-        e.setDamage(e.getDamage() + 4.0);
-        Location point = attacker.getLocation().add(0, 1, 0);
-        attacker.getWorld().playSound(point, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, .8f);
-        attacker.getWorld().spawnParticle(Particle.CRIT, point, 16, .35, .45, .35, .08);
+                || !isCreatorsArmor(attacker.getInventory().getChestplate(), "chestplate")
+                || e.getFinalDamage() <= 0.0) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!attacker.isOnline() || attacker.isDead()
+                    || !isCreatorsArmor(attacker.getInventory().getChestplate(), "chestplate")) return;
+            double maxHealth = attacker.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue();
+            attacker.setHealth(Math.min(maxHealth, attacker.getHealth() + 1.0));
+            Location point = attacker.getLocation().add(0, 1, 0);
+            attacker.getWorld().spawnParticle(Particle.HEART, point, 2, .25, .3, .25, .01);
+            attacker.getWorld().playSound(point, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .6f, 1.7f);
+        });
     }
 
     // CREATORS LEGGINGS: sneak to blink forward to the nearest safe landing spot.
