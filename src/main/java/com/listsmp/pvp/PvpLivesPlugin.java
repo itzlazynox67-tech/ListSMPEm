@@ -416,7 +416,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                 "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Blink Step: press swap-hands (F) to teleport up to 4 blocks forward (12s cooldown)"));
+                "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                 "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage"));
         player.openInventory(menu);
@@ -861,7 +861,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                         "Second Wind: landing a hit restores half a heart"),
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                        "Blink Step: press swap-hands (F) to teleport up to 4 blocks forward (12s cooldown)"),
+                        "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                         "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage")
         };
@@ -935,9 +935,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         });
     }
 
-    // CREATORS LEGGINGS: press swap-hands (F) to blink forward; crouch is reserved for the helmet.
+    // CREATORS LEGGINGS: press Q (drop key) to blink; the drop is cancelled so no item is lost.
     @EventHandler
-    public void onCreatorsLeggingsBlink(PlayerSwapHandItemsEvent e) {
+    public void onCreatorsLeggingsBlink(PlayerDropItemEvent e) {
         Player player = e.getPlayer();
         if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) return;
         e.setCancelled(true);
@@ -949,7 +949,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         direction.normalize();
         Location origin = player.getLocation().clone();
         Location destination = null;
-        for (int distance = 4; distance >= 1; distance--) {
+        for (int distance = 8; distance >= 1; distance--) {
             Location candidate = origin.clone().add(direction.clone().multiply(distance));
             candidate.setYaw(origin.getYaw());
             candidate.setPitch(origin.getPitch());
@@ -965,7 +965,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         creatorsLeggingsCooldown.put(player.getUniqueId(), now + 12000L);
         player.teleport(destination);
         player.setFallDistance(0.0f);
-        player.getWorld().playSound(origin, Sound.ENTITY_ENDERMAN_TELEPORT, .8f, 1.25f);
+        player.getWorld().playSound(origin, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
+        player.getWorld().playSound(destination, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.6f);
         player.getWorld().spawnParticle(Particle.PORTAL, origin.add(0, 1, 0), 28, .35, .55, .35, .25);
         player.getWorld().spawnParticle(Particle.PORTAL, destination.clone().add(0, 1, 0),
                 28, .35, .55, .35, .25);
