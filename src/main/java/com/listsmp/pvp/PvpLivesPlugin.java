@@ -416,11 +416,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                "Phantom Veil: shift + right-click twice to become truly invisible for 8 seconds (30s cooldown)"));
+                "Phantom Veil: double-tap Shift to become truly invisible for 8 seconds (30s cooldown)"));
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                 "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Blink Step: right-click to teleport up to 12 blocks forward without passing through walls (12s cooldown)"));
+                "Blink Step: press Shift once to teleport up to 12 blocks forward without passing through walls (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                 "Double Jump + Ground Smash after falls of 5+ blocks (12 hearts) + no fall damage"));
         player.openInventory(menu);
@@ -506,26 +506,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!e.getAction().isRightClick()) return;
         Player p = e.getPlayer();
         if (e.getHand() == EquipmentSlot.OFF_HAND) return;
-
-        // CREATORS armor abilities use right-click input while the matching piece is worn.
-        if (isCreatorsArmor(p.getInventory().getHelmet(), "helmet") && p.isSneaking()) {
-            e.setCancelled(true);
-            long now = System.currentTimeMillis();
-            UUID id = p.getUniqueId();
-            long previous = creatorsHelmetLastSneakClick.getOrDefault(id, 0L);
-            if (now - previous <= 650L) {
-                creatorsHelmetLastSneakClick.remove(id);
-                activateCreatorsPhantomVeil(p, now);
-            } else {
-                creatorsHelmetLastSneakClick.put(id, now);
-            }
-            return;
-        }
-        if (isCreatorsArmor(p.getInventory().getLeggings(), "leggings")) {
-            e.setCancelled(true);
-            blinkCreatorsLeggings(p, System.currentTimeMillis());
-            return;
-        }
 
         ItemStack item = p.getInventory().getItemInMainHand();
 
@@ -890,7 +870,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private void giveSkyfallArmor(Player player) {
         ItemStack[] set = {
                 createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                        "Phantom Veil: crouch to become truly invisible for 8 seconds (30s cooldown)"),
+                        "Phantom Veil: double-tap Shift to become truly invisible for 8 seconds (30s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                         "Second Wind: landing a hit restores half a heart"),
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
@@ -943,6 +923,31 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (creatorsVeilActive.getOrDefault(hidden.getUniqueId(), 0L) > now) {
                 joining.hidePlayer(this, hidden);
             }
+        }
+    }
+
+    // CREATORS armor shift controls: helmet requires two quick shifts; leggings one shift.
+    @EventHandler
+    public void onCreatorsArmorShift(PlayerToggleSneakEvent e) {
+        if (!e.isSneaking()) return;
+        Player player = e.getPlayer();
+        UUID id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+
+        if (isCreatorsArmor(player.getInventory().getHelmet(), "helmet")) {
+            long previous = creatorsHelmetLastSneakClick.getOrDefault(id, 0L);
+            if (now - previous <= 650L) {
+                creatorsHelmetLastSneakClick.remove(id);
+                activateCreatorsPhantomVeil(player, now);
+            } else {
+                creatorsHelmetLastSneakClick.put(id, now);
+            }
+        } else {
+            creatorsHelmetLastSneakClick.remove(id);
+        }
+
+        if (isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) {
+            blinkCreatorsLeggings(player, now);
         }
     }
 
