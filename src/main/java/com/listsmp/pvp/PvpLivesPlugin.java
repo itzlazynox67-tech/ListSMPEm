@@ -52,6 +52,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Boolean> creatorsForwardHeld = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsLastForwardTap = new ConcurrentHashMap<>();
     private final Set<UUID> creatorsBootsAirborne = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Double> creatorsBootsPeakY = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenPlayers = new ConcurrentHashMap<>();
     private boolean lifeDisplayEnabled = true;
     private boolean livesSystemEnabled = true;
@@ -420,7 +421,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                 "Blink Step: double-tap W to teleport up to 8 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
-                "Double Jump + Ground Smash on every landing (12 hearts, any fall height) + no fall damage"));
+                "Double Jump + Ground Smash after falls of 5+ blocks (12 hearts) + no fall damage"));
         player.openInventory(menu);
     }
 
@@ -611,17 +612,25 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler(ignoreCancelled = true)
     public void onCreatorsBootsMove(PlayerMoveEvent e) {
         Player player = e.getPlayer();
+        UUID id = player.getUniqueId();
         if (!hasSkyfallBoots(player) || player.getGameMode() == GameMode.CREATIVE
                 || player.getGameMode() == GameMode.SPECTATOR) {
-            creatorsBootsAirborne.remove(player.getUniqueId());
+            creatorsBootsAirborne.remove(id);
+            creatorsBootsPeakY.remove(id);
             return;
         }
-        UUID id = player.getUniqueId();
         if (!player.isOnGround()) {
             creatorsBootsAirborne.add(id);
+            double y = player.getLocation().getY();
+            creatorsBootsPeakY.merge(id, y, Math::max);
             return;
         }
         if (!creatorsBootsAirborne.remove(id)) return;
+        double peakY = creatorsBootsPeakY.getOrDefault(id, player.getLocation().getY());
+        creatorsBootsPeakY.remove(id);
+        double landingY = e.getTo() != null ? e.getTo().getY() : player.getLocation().getY();
+        boolean highFall = peakY - landingY >= 5.0;
+        if (!highFall) return;
         Bukkit.getScheduler().runTask(this, () -> {
             if (player.isOnline() && hasSkyfallBoots(player) && player.isOnGround()) {
                 player.setFallDistance(0.0f);
@@ -865,7 +874,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                         "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
-                        "Double Jump + Ground Smash on every landing (12 hearts, any fall height) + no fall damage")
+                        "Double Jump + Ground Smash after falls of 5+ blocks (12 hearts) + no fall damage")
         };
         for (ItemStack piece : set) {
             Map<Integer, ItemStack> leftovers = player.getInventory().addItem(piece);
