@@ -55,6 +55,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
     private NamespacedKey harpoonProjectileKey;
+    private NamespacedKey skyfallArmorKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
     private File livesFile;
@@ -76,6 +77,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         harpoonProjectileKey = new NamespacedKey(this, "skypiercer_harpoon_projectile");
+        skyfallArmorKey = new NamespacedKey(this, "skyfall_armor_piece");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
         for (String id : livesData.getKeys(false)) {
@@ -114,6 +116,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (lifeDisplayEnabled) updateLifeHearts(p);
+                    applySkyfallPassives(p);
                 }
             }
         }.runTaskTimer(this, 1L, 20L);
@@ -574,6 +577,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     public void onTempestFallDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+        if (hasSkyfallBoots(player)) {
+            e.setCancelled(true);
+            player.setFallDistance(0.0f);
+            skyfallGroundSmash(player);
+            return;
+        }
         if (!tempestFallDamageEnabled || !hasTempestAnywhere(player)) return;
 
         e.setCancelled(true);
@@ -734,6 +743,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     private boolean hasTempestAnywhere(Player player) {
+        if (hasSkyfallBoots(player)) return true;
         for (ItemStack item : player.getInventory().getContents()) {
             if (item != null && item.getType() == Material.MACE && isCustomWeapon(item)
                     && hasWeaponName(item, "TEMPEST")
@@ -741,6 +751,91 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                             .has(dashMaceKey, PersistentDataType.BYTE)) return true;
         }
         return false;
+    }
+
+    private boolean isSkyfallPiece(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(skyfallArmorKey, PersistentDataType.STRING);
+    }
+
+    private boolean hasSkyfallBoots(Player player) {
+        return isSkyfallPiece(player.getInventory().getBoots())
+                && "boots".equals(player.getInventory().getBoots().getItemMeta()
+                        .getPersistentDataContainer().get(skyfallArmorKey, PersistentDataType.STRING));
+    }
+
+    private ItemStack createSkyfallPiece(Material material, String piece, String passive) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.AQUA + "✦ " + ChatColor.WHITE + "SKYFALL " + piece + ChatColor.AQUA + " ✦");
+        meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.PROTECTION, 5, true);
+        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+        meta.addEnchant(Enchantment.MENDING, 1, true);
+        meta.addEnchant(Enchantment.THORNS, 3, true);
+        meta.getPersistentDataContainer().set(skyfallArmorKey, PersistentDataType.STRING, piece.toLowerCase(Locale.ROOT));
+        meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
+                ChatColor.AQUA + "✧ Passive: " + ChatColor.WHITE + passive,
+                ChatColor.GRAY + "Protection V · Unbreaking III · Mending · Thorns III",
+                ChatColor.GRAY + "Unbreakable",
+                ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void giveSkyfallArmor(Player player) {
+        ItemStack[] set = {
+                createSkyfallPiece(Material.DIAMOND_HELMET, "helmet", "Night Vision + Water Breathing"),
+                createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate", "Resistance I"),
+                createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings", "Speed I"),
+                createSkyfallPiece(Material.DIAMOND_BOOTS, "boots", "Double Jump + Ground Smash + no fall damage")
+        };
+        for (ItemStack piece : set) {
+            Map<Integer, ItemStack> leftovers = player.getInventory().addItem(piece);
+            for (ItemStack leftover : leftovers.values()) {
+                player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+            }
+        }
+        player.sendMessage(ChatColor.AQUA + "✦ Skyfall Armor set given.");
+    }
+
+    private void applySkyfallPassives(Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
+        ItemStack helmet = player.getInventory().getHelmet();
+        ItemStack chest = player.getInventory().getChestplate();
+        ItemStack legs = player.getInventory().getLeggings();
+        if (isSkyfallPiece(helmet) && "helmet".equals(helmet.getItemMeta().getPersistentDataContainer()
+                .get(skyfallArmorKey, PersistentDataType.STRING))) {
+            player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 260, 0, false, false, false));
+            player.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, 260, 0, false, false, false));
+        }
+        if (isSkyfallPiece(chest) && "chestplate".equals(chest.getItemMeta().getPersistentDataContainer()
+                .get(skyfallArmorKey, PersistentDataType.STRING))) {
+            player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 0, false, false, false));
+        }
+        if (isSkyfallPiece(legs) && "leggings".equals(legs.getItemMeta().getPersistentDataContainer()
+                .get(skyfallArmorKey, PersistentDataType.STRING))) {
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0, false, false, false));
+        }
+    }
+
+    private void skyfallGroundSmash(Player player) {
+        World world = player.getWorld();
+        Location center = player.getLocation().clone();
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, .9f, .75f);
+        world.playSound(center, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, .8f, .65f);
+        world.spawnParticle(Particle.CLOUD, center.clone().add(0, .15, 0), 32, 1.4, .12, 1.4, .08);
+        world.spawnParticle(Particle.CRIT, center.clone().add(0, .25, 0), 18, 1.2, .12, 1.2, .08);
+        world.spawnParticle(Particle.BLOCK, center.clone().add(0, .1, 0), 18, 1.0, .08, 1.0,
+                Bukkit.createBlockData(Material.STONE));
+        for (Entity entity : world.getNearbyEntities(center, 5, 2.5, 5)) {
+            if (!(entity instanceof Player target) || target == player || target.isDead()) continue;
+            if (target.getLocation().distanceSquared(center) > 25.0) continue;
+            target.damage(8.0, player);
+            Vector knockback = target.getLocation().toVector().subtract(center.toVector());
+            if (knockback.lengthSquared() < .01) knockback = new Vector(0, 0, 1);
+            target.setVelocity(knockback.normalize().multiply(.75).setY(.38));
+        }
     }
 
     private boolean hasWeaponName(ItemStack item, String name) {
@@ -1313,7 +1408,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         if (command.getName().equalsIgnoreCase("pvpitems")) {
             if (!sender.hasPermission("pvplives.admin")) return Collections.emptyList();
-            if (args.length == 1) return partialMatches(args[0], List.of("mace", "reset"));
+            if (args.length == 1) return partialMatches(args[0], List.of("mace", "armor", "reset"));
             if (args.length == 2 && args[0].equalsIgnoreCase("reset"))
                 return partialMatches(args[1], Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
             return Collections.emptyList();
@@ -1370,6 +1465,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage(ChatColor.GREEN + "TEMPEST given.");
             return true;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase("armor")) {
+            giveSkyfallArmor(p);
+            return true;
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("reset")) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) { p.sendMessage(ChatColor.RED + "Player must be online."); return true; }
@@ -1377,7 +1476,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage(ChatColor.GREEN + "Lives reset for " + target.getName() + ".");
             return true;
         }
-        p.sendMessage(ChatColor.YELLOW + "Usage: /pvpitems mace | /pvpitems reset <player>");
+        p.sendMessage(ChatColor.YELLOW + "Usage: /pvpitems mace | /pvpitems armor | /pvpitems reset <player>");
         return true;
     }
 }
