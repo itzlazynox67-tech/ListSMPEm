@@ -420,7 +420,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                 "Blink Step: double-tap W to teleport up to 8 blocks forward (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
-                "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage"));
+                "Double Jump + Ground Smash on every landing (12 hearts, any fall height) + no fall damage"));
         player.openInventory(menu);
     }
 
@@ -865,7 +865,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
                         "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
-                        "Double Jump + Ground Smash on every landing (6 hearts, any fall height) + no fall damage")
+                        "Double Jump + Ground Smash on every landing (12 hearts, any fall height) + no fall damage")
         };
         for (ItemStack piece : set) {
             Map<Integer, ItemStack> leftovers = player.getInventory().addItem(piece);
@@ -1010,7 +1010,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         for (Entity entity : world.getNearbyEntities(center, 5, 2.5, 5)) {
             if (!(entity instanceof Player target) || target == player || target.isDead()) continue;
             if (target.getLocation().distanceSquared(center) > 25.0) continue;
-            target.damage(12.0, player);
+            target.damage(24.0, player);
             Vector knockback = target.getLocation().toVector().subtract(center.toVector());
             if (knockback.lengthSquared() < .01) knockback = new Vector(0, 0, 1);
             target.setVelocity(knockback.normalize().multiply(.75).setY(.38));
