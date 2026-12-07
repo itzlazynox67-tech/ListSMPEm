@@ -215,13 +215,17 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     @EventHandler public void onDeath(PlayerDeathEvent e) {
         if (!livesSystemEnabled) return;
         Player p = e.getEntity();
+        // The special death sound is reserved for a player who had exactly one life
+        // remaining before this death.
+        boolean finalLifeDeath = lives(p) == 1;
         lives.put(p.getUniqueId(), Math.max(0, lives(p) - 1));
         saveLives();
         Bukkit.getScheduler().runTask(this, this::refreshLifeHearts);
-        if (lives(p) == 0) {
+        if (finalLifeDeath) {
             e.setDeathMessage(null);
             if (deathSoundEnabled) {
-                // Play at each online player so everyone hears it regardless of distance or world.
+                // Play independently at every online player's location so it is global,
+                // including listeners in other worlds or far away from the death.
                 for (Player listener : Bukkit.getOnlinePlayers()) {
                     listener.playSound(listener.getLocation(), Sound.ENTITY_WITHER_DEATH,
                             deathSoundVolume, deathSoundPitch);
