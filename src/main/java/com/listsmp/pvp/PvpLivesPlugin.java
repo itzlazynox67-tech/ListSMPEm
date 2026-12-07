@@ -267,6 +267,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 ChatColor.AQUA + "✧ " + ChatColor.WHITE + ability,
                 ChatColor.GRAY + details,
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
+        // VOIDBREAKER uses its own dedicated item model, separate from MASTERKEY.
+        if (name.equalsIgnoreCase("VOIDBREAKER")) {
+            meta.setItemModel(new NamespacedKey("listsmp", "voidbreaker"));
+        }
         item.setItemMeta(meta);
         return item;
     }
@@ -424,6 +428,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             ItemMeta menuMeta = clicked.getItemMeta();
             if (menuMeta != null && menuMeta.hasDisplayName()) rewardMeta.setDisplayName(menuMeta.getDisplayName());
             if (menuMeta != null && menuMeta.hasLore()) rewardMeta.setLore(menuMeta.getLore());
+            // Preserve the menu item's custom model on the claimed weapon.
+            if (clicked.getType() == Material.NETHERITE_SWORD
+                    && menuMeta != null
+                    && menuMeta.getDisplayName() != null
+                    && ChatColor.stripColor(menuMeta.getDisplayName()).contains("VOIDBREAKER")) {
+                rewardMeta.setItemModel(new NamespacedKey("listsmp", "voidbreaker"));
+            }
             reward.setItemMeta(rewardMeta);
         }
         Map<Integer, ItemStack> leftover = player.getInventory().addItem(reward);
