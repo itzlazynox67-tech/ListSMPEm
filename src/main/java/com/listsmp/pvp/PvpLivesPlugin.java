@@ -767,7 +767,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private ItemStack createSkyfallPiece(Material material, String piece, String passive) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(ChatColor.AQUA + "✦ " + ChatColor.WHITE + "SKYFALL " + piece + ChatColor.AQUA + " ✦");
+        meta.setDisplayName(ChatColor.AQUA + "✦ " + ChatColor.WHITE + "CREATORS " + piece + ChatColor.AQUA + " ✦");
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.PROTECTION, 5, true);
         meta.addEnchant(Enchantment.UNBREAKING, 3, true);
