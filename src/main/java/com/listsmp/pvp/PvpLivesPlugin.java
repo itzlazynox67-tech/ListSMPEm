@@ -970,7 +970,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         direction.normalize();
         Location origin = player.getLocation().clone();
         Location destination = null;
-        for (int distance = 8; distance >= 1; distance--) {
+        for (int distance = 12; distance >= 1; distance--) {
             Location candidate = origin.clone().add(direction.clone().multiply(distance));
             candidate.setYaw(origin.getYaw());
             candidate.setPitch(origin.getPitch());
