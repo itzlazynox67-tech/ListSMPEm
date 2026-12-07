@@ -46,6 +46,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> creatorsHelmetLastSneakClick = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsVeilActive = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsChestChargeExpiry = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsLeggingsCooldown = new ConcurrentHashMap<>();
@@ -415,11 +416,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
-                "Phantom Veil: crouch to become truly invisible for 8 seconds (30s cooldown)"));
+                "Phantom Veil: shift + right-click twice to become truly invisible for 8 seconds (30s cooldown)"));
         menu.setItem(19, createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                 "Second Wind: landing a hit restores half a heart"));
         menu.setItem(20, createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                "Blink Step: double-tap W to teleport up to 8 blocks forward (12s cooldown)"));
+                "Blink Step: right-click to teleport up to 12 blocks forward without passing through walls (12s cooldown)"));
         menu.setItem(21, createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                 "Double Jump + Ground Smash after falls of 5+ blocks (12 hearts) + no fall damage"));
         player.openInventory(menu);
@@ -505,6 +506,27 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!e.getAction().isRightClick()) return;
         Player p = e.getPlayer();
         if (e.getHand() == EquipmentSlot.OFF_HAND) return;
+
+        // CREATORS armor abilities use right-click input while the matching piece is worn.
+        if (isCreatorsArmor(p.getInventory().getHelmet(), "helmet") && p.isSneaking()) {
+            e.setCancelled(true);
+            long now = System.currentTimeMillis();
+            UUID id = p.getUniqueId();
+            long previous = creatorsHelmetLastSneakClick.getOrDefault(id, 0L);
+            if (now - previous <= 650L) {
+                creatorsHelmetLastSneakClick.remove(id);
+                activateCreatorsPhantomVeil(p, now);
+            } else {
+                creatorsHelmetLastSneakClick.put(id, now);
+            }
+            return;
+        }
+        if (isCreatorsArmor(p.getInventory().getLeggings(), "leggings")) {
+            e.setCancelled(true);
+            blinkCreatorsLeggings(p, System.currentTimeMillis());
+            return;
+        }
+
         ItemStack item = p.getInventory().getItemInMainHand();
 
         // Only ListSMP-issued weapons may trigger plugin abilities. Vanilla items
@@ -872,7 +894,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 createSkyfallPiece(Material.DIAMOND_CHESTPLATE, "chestplate",
                         "Second Wind: landing a hit restores half a heart"),
                 createSkyfallPiece(Material.DIAMOND_LEGGINGS, "leggings",
-                        "Blink Step: press Q (drop key) to teleport up to 8 blocks forward (12s cooldown)"),
+                        "Blink Step: right-click to teleport up to 12 blocks forward without passing through walls (12s cooldown)"),
                 createSkyfallPiece(Material.DIAMOND_BOOTS, "boots",
                         "Double Jump + Ground Smash after falls of 5+ blocks (12 hearts) + no fall damage")
         };
@@ -885,14 +907,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         player.sendMessage(ChatColor.AQUA + "✦ Skyfall Armor set given.");
     }
 
-    // CREATORS HELMET: crouching activates a full vanish for 8 seconds; 30-second cooldown.
-    @EventHandler
-    public void onCreatorsHelmetPhantomVeil(PlayerToggleSneakEvent e) {
-        if (!e.isSneaking()) return;
-        Player wearer = e.getPlayer();
-        if (!isCreatorsArmor(wearer.getInventory().getHelmet(), "helmet")) return;
+    // CREATORS HELMET: two sneak + right-click inputs activate Phantom Veil.
+    private void activateCreatorsPhantomVeil(Player wearer, long now) {
         UUID id = wearer.getUniqueId();
-        long now = System.currentTimeMillis();
         if (creatorsHelmetCooldown.getOrDefault(id, 0L) > now) return;
         creatorsHelmetCooldown.put(id, now + 30000L);
         creatorsVeilActive.put(id, now + 8000L);
@@ -901,7 +918,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         }
         Location point = wearer.getLocation().add(0, 1, 0);
         wearer.getWorld().playSound(point, Sound.ENTITY_ENDERMAN_AMBIENT, .8f, 1.6f);
-        wearer.getWorld().spawnParticle(Particle.PORTAL, point, 24, .35, .55, .35, .18);
+        wearer.getWorld().spawnParticle(Particle.PORTAL, point, 48, .45, .7, .45, .22);
+        wearer.getWorld().spawnParticle(Particle.REVERSE_PORTAL, point, 22, .35, .55, .35, .08);
         Bukkit.getScheduler().runTaskLater(this, () -> {
             creatorsVeilActive.remove(id);
             for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -909,7 +927,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             if (wearer.isOnline()) {
                 Location end = wearer.getLocation().add(0, 1, 0);
-                wearer.getWorld().spawnParticle(Particle.REVERSE_PORTAL, end, 18, .3, .45, .3, .08);
+                wearer.getWorld().spawnParticle(Particle.REVERSE_PORTAL, end, 28, .35, .5, .35, .1);
                 wearer.getWorld().playSound(end, Sound.ENTITY_ENDERMAN_TELEPORT, .7f, 1.4f);
             }
         }, 160L);
@@ -946,31 +964,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         });
     }
 
-    // CREATORS LEGGINGS: double-tap W to blink forward.
-    @EventHandler
-    public void onCreatorsLeggingsInput(PlayerInputEvent e) {
-        Player player = e.getPlayer();
-        UUID id = player.getUniqueId();
-        boolean forward = e.getInput().isForward();
-        boolean wasForward = creatorsForwardHeld.getOrDefault(id, false);
-        creatorsForwardHeld.put(id, forward);
-
-        if (!isCreatorsArmor(player.getInventory().getLeggings(), "leggings")) {
-            creatorsLastForwardTap.remove(id);
-            return;
-        }
-        if (!forward || wasForward) return;
-
-        long now = System.currentTimeMillis();
-        long previousTap = creatorsLastForwardTap.getOrDefault(id, 0L);
-        if (now - previousTap <= 350L) {
-            creatorsLastForwardTap.remove(id);
-            blinkCreatorsLeggings(player, now);
-        } else {
-            creatorsLastForwardTap.put(id, now);
-        }
-    }
-
     private void blinkCreatorsLeggings(Player player, long now) {
         if (creatorsLeggingsCooldown.getOrDefault(player.getUniqueId(), 0L) > now) return;
 
@@ -978,12 +971,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (direction.lengthSquared() < .001) return;
         direction.normalize();
         Location origin = player.getLocation().clone();
+        Location rayStart = origin.clone().add(0, 1.0, 0);
         Location destination = null;
         for (int distance = 12; distance >= 1; distance--) {
             Location candidate = origin.clone().add(direction.clone().multiply(distance));
             candidate.setYaw(origin.getYaw());
             candidate.setPitch(origin.getPitch());
-            if (candidate.getBlock().isPassable()
+            Location rayEnd = rayStart.clone().add(direction.clone().multiply(distance));
+            boolean blocked = player.getWorld().rayTraceBlocks(rayStart,
+                    direction, distance, org.bukkit.FluidCollisionMode.NEVER, true) != null;
+            if (!blocked && candidate.getBlock().isPassable()
                     && candidate.clone().add(0, 1, 0).getBlock().isPassable()
                     && candidate.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
                 destination = candidate;
@@ -995,11 +992,15 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         creatorsLeggingsCooldown.put(player.getUniqueId(), now + 12000L);
         player.teleport(destination);
         player.setFallDistance(0.0f);
-        player.getWorld().playSound(origin, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
-        player.getWorld().playSound(destination, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.6f);
-        player.getWorld().spawnParticle(Particle.PORTAL, origin.clone().add(0, 1, 0), 28, .35, .55, .35, .25);
-        player.getWorld().spawnParticle(Particle.PORTAL, destination.clone().add(0, 1, 0),
-                28, .35, .55, .35, .25);
+        player.getWorld().playSound(origin, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, .8f);
+        player.getWorld().playSound(destination, Sound.BLOCK_AMETHYST_BLOCK_CHIME, .9f, 1.8f);
+        player.getWorld().playSound(destination, Sound.BLOCK_BEACON_ACTIVATE, .5f, 1.6f);
+        player.getWorld().spawnParticle(Particle.PORTAL, origin.clone().add(0, 1, 0), 90, .5, .8, .5, .35);
+        player.getWorld().spawnParticle(Particle.REVERSE_PORTAL, origin.clone().add(0, 1, 0), 35, .35, .6, .35, .12);
+        player.getWorld().spawnParticle(Particle.END_ROD, origin.clone().add(0, 1, 0), 22, .35, .6, .35, .025);
+        player.getWorld().spawnParticle(Particle.PORTAL, destination.clone().add(0, 1, 0), 90, .5, .8, .5, .35);
+        player.getWorld().spawnParticle(Particle.REVERSE_PORTAL, destination.clone().add(0, 1, 0), 35, .35, .6, .35, .12);
+        player.getWorld().spawnParticle(Particle.END_ROD, destination.clone().add(0, 1, 0), 22, .35, .6, .35, .025);
     }
 
     private boolean isCreatorsArmor(ItemStack item, String piece) {
