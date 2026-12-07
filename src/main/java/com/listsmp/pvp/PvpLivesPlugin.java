@@ -267,10 +267,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 ChatColor.AQUA + "✧ " + ChatColor.WHITE + ability,
                 ChatColor.GRAY + details,
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
-        // VOIDBREAKER uses its own dedicated item model, separate from MASTERKEY.
-        if (name.equalsIgnoreCase("VOIDBREAKER")) {
-            meta.setItemModel(new NamespacedKey("listsmp", "voidbreaker"));
-        }
+        // Every custom weapon gets a dedicated item model ID in the listsmp namespace.
+        // IDs use the weapon name in lowercase with spaces converted to underscores.
+        meta.setItemModel(new NamespacedKey("listsmp",
+                name.toLowerCase(Locale.ROOT).replace(' ', '_')));
         item.setItemMeta(meta);
         return item;
     }
@@ -409,34 +409,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (!(e.getWhoClicked() instanceof Player player)) return;
         ItemStack clicked = e.getCurrentItem();
         if (clicked == null || clicked.getType() == Material.AIR) return;
-        ItemStack reward;
-        switch (clicked.getType()) {
-            case NETHERITE_SWORD -> reward = new ItemStack(Material.NETHERITE_SWORD);
-            case NETHERITE_AXE -> reward = new ItemStack(Material.NETHERITE_AXE);
-            case MACE -> reward = createDashMace();
-            case TRIDENT -> reward = new ItemStack(Material.TRIDENT);
-            case NETHERITE_SPEAR -> reward = new ItemStack(Material.NETHERITE_SPEAR);
-            case BOW -> reward = new ItemStack(Material.BOW);
-            case CROSSBOW -> reward = new ItemStack(Material.CROSSBOW);
-            case SHIELD -> reward = new ItemStack(Material.SHIELD);
-            default -> { return; }
-        }
+        // Clone the actual menu item so its item model, name, lore, and persistent
+        // metadata are retained on the claimed weapon.
+        ItemStack reward = clicked.clone();
+        reward.setAmount(1);
         applyMaxEnchants(reward);
         ItemMeta rewardMeta = reward.getItemMeta();
         rewardMeta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
-        if (clicked.getType() != Material.MACE) {
-            ItemMeta menuMeta = clicked.getItemMeta();
-            if (menuMeta != null && menuMeta.hasDisplayName()) rewardMeta.setDisplayName(menuMeta.getDisplayName());
-            if (menuMeta != null && menuMeta.hasLore()) rewardMeta.setLore(menuMeta.getLore());
-            // Preserve the menu item's custom model on the claimed weapon.
-            if (clicked.getType() == Material.NETHERITE_SWORD
-                    && menuMeta != null
-                    && menuMeta.getDisplayName() != null
-                    && ChatColor.stripColor(menuMeta.getDisplayName()).contains("VOIDBREAKER")) {
-                rewardMeta.setItemModel(new NamespacedKey("listsmp", "voidbreaker"));
-            }
-            reward.setItemMeta(rewardMeta);
-        }
+        reward.setItemMeta(rewardMeta);
         Map<Integer, ItemStack> leftover = player.getInventory().addItem(reward);
         for (ItemStack item : leftover.values()) player.getWorld().dropItemNaturally(player.getLocation(), item);
         player.sendMessage(ChatColor.GREEN + "Claimed " + clicked.getItemMeta().getDisplayName() + ChatColor.GREEN + "!");
