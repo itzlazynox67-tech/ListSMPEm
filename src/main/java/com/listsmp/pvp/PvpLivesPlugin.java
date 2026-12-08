@@ -296,13 +296,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemMeta meta = mace.getItemMeta();
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.DENSITY, 5, true);
-        meta.addEnchant(Enchantment.WIND_BURST, 3, true);
+        meta.addEnchant(Enchantment.WIND_BURST, 2, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
         meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "TEMPEST" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
-                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst III",
+                ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst II",
                 ChatColor.GRAY + "Cooldown: " + ChatColor.YELLOW + "10 seconds (resets on a successful smash; a miss starts the cooldown)",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
@@ -624,7 +624,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             if (!(entity instanceof Player target) || target == attacker || target.isDead()) continue;
             if (target.getLocation().distanceSquared(center) > 100.0) continue;
 
-            target.damage(8.0, attacker); // 4 hearts before armor and other mitigation.
+            target.damage(16.0, attacker); // 8 hearts before armor and other mitigation.
 
             Vector away = target.getLocation().toVector().subtract(center.toVector());
             if (away.lengthSquared() < 0.0001) {
@@ -632,8 +632,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             away.setY(0);
             if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
-            away.normalize().multiply(2.0).setY(0.85);
-            target.setVelocity(target.getVelocity().add(away));
+            away.normalize().multiply(1.8).setY(2.8);
+            target.setVelocity(away);
         }
     }
 
