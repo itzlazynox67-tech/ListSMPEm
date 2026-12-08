@@ -43,6 +43,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> voidbreakerSlashCharges = new ConcurrentHashMap<>();
     private final Set<UUID> voidbreakerSlashDamage = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestDashPending = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> tempestDashHitStreak = new ConcurrentHashMap<>();
     private final Set<UUID> tempestDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> tempestFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
@@ -589,9 +590,50 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (weapon.getType() != Material.MACE || !isCustomWeapon(weapon)
                 || !hasWeaponName(weapon, "TEMPEST")) return;
 
-        // A successful smash during the current dash chain refunds the dash cooldown.
-        if (tempestDashPending.remove(attacker.getUniqueId())) {
-            cooldowns.remove(attacker.getUniqueId() + ":tempest-sky-dash");
+        // Only count smash hits made during an active Sky Dash attempt.
+        UUID id = attacker.getUniqueId();
+        if (tempestDashPending.remove(id)) {
+            cooldowns.remove(id + ":tempest-sky-dash");
+            int streak = tempestDashHitStreak.merge(id, 1, Integer::sum);
+            attacker.sendActionBar(Component.text("TEMPEST CHAIN: " + streak + "/10"));
+
+            if (streak >= 10) {
+                tempestDashHitStreak.put(id, 0);
+                tempestChainBurst(attacker);
+            }
+        }
+    }
+
+    private void tempestChainBurst(Player attacker) {
+        World world = attacker.getWorld();
+        Location center = attacker.getLocation().clone().add(0, 0.8, 0);
+
+        // Large visual-only burst; the effect does not damage blocks.
+        world.spawnParticle(Particle.EXPLOSION, center, 1, 0, 0, 0, 0);
+        world.spawnParticle(Particle.FLASH, center, 1, 0, 0, 0, 0);
+        world.spawnParticle(Particle.CLOUD, center, 90, 2.2, 1.1, 2.2, 0.22);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, center, 75, 2.0, 1.0, 2.0, 0.24);
+        world.spawnParticle(Particle.CRIT, center, 55, 1.8, 1.0, 1.8, 0.18);
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.8f, 0.75f);
+        world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
+        attacker.sendActionBar(Component.text("✦ TEMPEST OVERDRIVE ✦"));
+
+        // Affect players within a 10-block spherical radius. Normal damage handling
+        // is used, so defensive effects such as Totems still work.
+        for (Entity entity : world.getNearbyEntities(center, 10, 10, 10)) {
+            if (!(entity instanceof Player target) || target == attacker || target.isDead()) continue;
+            if (target.getLocation().distanceSquared(center) > 100.0) continue;
+
+            target.damage(8.0, attacker); // 4 hearts before armor and other mitigation.
+
+            Vector away = target.getLocation().toVector().subtract(center.toVector());
+            if (away.lengthSquared() < 0.0001) {
+                away = attacker.getLocation().getDirection().clone().multiply(-1);
+            }
+            away.setY(0);
+            if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
+            away.normalize().multiply(2.0).setY(0.85);
+            target.setVelocity(target.getVelocity().add(away));
         }
     }
 
@@ -1270,12 +1312,20 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         new BukkitRunnable() {
             int ticks = 0;
             @Override public void run() {
-                if (!p.isOnline() || !tempestDashPending.contains(dashId) || ticks++ >= 60) {
+                if (!p.isOnline()) {
+                    tempestDashPending.remove(dashId);
+                    tempestDashHitStreak.remove(dashId);
                     cancel();
                     return;
                 }
-                if (ticks > 2 && p.isOnGround()) {
+                if (!tempestDashPending.contains(dashId)) {
+                    cancel();
+                    return;
+                }
+                if (ticks++ >= 60 || (ticks > 2 && p.isOnGround())) {
+                    // Landing without a smash ends the chain; the normal dash cooldown remains.
                     tempestDashPending.remove(dashId);
+                    tempestDashHitStreak.remove(dashId);
                     cancel();
                 }
             }
