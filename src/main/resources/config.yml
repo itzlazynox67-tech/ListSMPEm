@@ -18,6 +18,6 @@ abilities:
     damage-window-seconds: 5 # How long damage is recorded after activation
     cooldown-seconds: 120 # 120 seconds = 2 minutes
 
-  tempest:
-    fall-damage-immunity: true # TEMPEST holder takes no fall damage
+  skybound:
+    fall-damage-immunity: true # SKYBOUND holder takes no fall damage
     double-jump-forward: 1.00 # Forward boost; 1.00 is the current requested setting
