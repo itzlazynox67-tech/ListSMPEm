@@ -618,13 +618,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
         attacker.sendActionBar(Component.text("✦ SKYBOUND OVERDRIVE ✦"));
 
-        // Affect players within a 10-block spherical radius. Normal damage handling
-        // is used, so defensive effects such as Totems still work.
-        for (Entity entity : world.getNearbyEntities(center, 10, 10, 10)) {
+        // Push nearby players within a 16-block spherical radius.
+        // This burst is knockback-only: it does not deal extra damage.
+        for (Entity entity : world.getNearbyEntities(center, 16, 16, 16)) {
             if (!(entity instanceof Player target) || target == attacker || target.isDead()) continue;
-            if (target.getLocation().distanceSquared(center) > 100.0) continue;
-
-            target.damage(16.0, attacker); // 8 hearts before armor and other mitigation.
+            if (target.getLocation().distanceSquared(center) > 256.0) continue;
 
             Vector away = target.getLocation().toVector().subtract(center.toVector());
             if (away.lengthSquared() < 0.0001) {
@@ -632,7 +630,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             }
             away.setY(0);
             if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
-            away.normalize().multiply(1.8).setY(2.8);
+            away.normalize().multiply(2.3).setY(2.6);
             target.setVelocity(away);
         }
     }
