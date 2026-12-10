@@ -42,10 +42,10 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Long> doomcleaverDamageWindowEnd = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> voidbreakerSlashCharges = new ConcurrentHashMap<>();
     private final Set<UUID> voidbreakerSlashDamage = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> skyboundDashPending = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Integer> skyboundDashHitStreak = new ConcurrentHashMap<>();
-    private final Set<UUID> skyboundDoubleJumpUsed = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> skyboundFlightGranted = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> skyrendDashPending = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> skyrendDashHitStreak = new ConcurrentHashMap<>();
+    private final Set<UUID> skyrendDoubleJumpUsed = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> skyrendFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsHelmetLastSneakClick = new ConcurrentHashMap<>();
     private final Map<UUID, Long> creatorsVeilActive = new ConcurrentHashMap<>();
@@ -64,8 +64,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private float deathSoundPitch = 1.0f;
     private int doomcleaverWindowSeconds = 5;
     private int doomcleaverCooldownSeconds = 120;
-    private boolean skyboundFallDamageEnabled = true;
-    private double skyboundDoubleJumpForward = 1.00;
+    private boolean skyrendFallDamageEnabled = true;
+    private double skyrendDoubleJumpForward = 1.00;
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
     private NamespacedKey harpoonProjectileKey;
@@ -85,9 +85,9 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         deathSoundPitch = (float) Math.max(0.5, Math.min(2.0, getConfig().getDouble("death-sound.pitch", 1.0)));
         doomcleaverWindowSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.damage-window-seconds", 5));
         doomcleaverCooldownSeconds = Math.max(1, getConfig().getInt("abilities.doomcleaver.cooldown-seconds", 120));
-        skyboundFallDamageEnabled = getConfig().getBoolean("abilities.skybound.fall-damage-immunity", true);
-        skyboundDoubleJumpForward = Math.max(0.0, Math.min(3.0,
-                getConfig().getDouble("abilities.skybound.double-jump-forward", 1.00)));
+        skyrendFallDamageEnabled = getConfig().getBoolean("abilities.skyrend.fall-damage-immunity", true);
+        skyrendDoubleJumpForward = Math.max(0.0, Math.min(3.0,
+                getConfig().getDouble("abilities.skyrend.double-jump-forward", 1.00)));
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         harpoonProjectileKey = new NamespacedKey(this, "skypiercer_harpoon_projectile");
@@ -104,24 +104,24 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         Objects.requireNonNull(getCommand("listsmp")).setExecutor(this);
         Objects.requireNonNull(getCommand("listsmp")).setTabCompleter(this);
         refreshLifeHearts();
-        // Skybound grants one mid-air jump while the mace is anywhere in the inventory.
+        // Skyrend grants one mid-air jump while the mace is anywhere in the inventory.
         new BukkitRunnable() {
             @Override public void run() {
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     UUID id = player.getUniqueId();
                     if (player.getGameMode() == GameMode.CREATIVE
                             || player.getGameMode() == GameMode.SPECTATOR
-                            || !hasSkyboundAnywhere(player)) {
-                        skyboundDoubleJumpUsed.remove(id);
-                        if (skyboundFlightGranted.remove(id)) player.setAllowFlight(false);
+                            || !hasSkyrendAnywhere(player)) {
+                        skyrendDoubleJumpUsed.remove(id);
+                        if (skyrendFlightGranted.remove(id)) player.setAllowFlight(false);
                         continue;
                     }
                     if (player.isOnGround()) {
-                        skyboundDoubleJumpUsed.remove(id);
-                        if (skyboundFlightGranted.remove(id)) player.setAllowFlight(false);
-                    } else if (!skyboundDoubleJumpUsed.contains(id) && !player.getAllowFlight()) {
+                        skyrendDoubleJumpUsed.remove(id);
+                        if (skyrendFlightGranted.remove(id)) player.setAllowFlight(false);
+                    } else if (!skyrendDoubleJumpUsed.contains(id) && !player.getAllowFlight()) {
                         player.setAllowFlight(true);
-                        skyboundFlightGranted.add(id);
+                        skyrendFlightGranted.add(id);
                     }
                 }
             }
@@ -299,14 +299,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         meta.addEnchant(Enchantment.WIND_BURST, 2, true);
         meta.getPersistentDataContainer().set(dashMaceKey, PersistentDataType.BYTE, (byte) 1);
         meta.getPersistentDataContainer().set(customMenuItemKey, PersistentDataType.BYTE, (byte) 1);
-        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "SKYBOUND" + ChatColor.LIGHT_PURPLE + " ✦");
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + "✦ " + ChatColor.GOLD + "SKYREND" + ChatColor.LIGHT_PURPLE + " ✦");
         meta.setLore(List.of(ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━",
                 ChatColor.AQUA + "✧ Ability: " + ChatColor.WHITE + "Sky Dash",
                 ChatColor.GRAY + "Enchantments: " + ChatColor.YELLOW + "Density V, Wind Burst II",
                 ChatColor.GRAY + "Cooldown: " + ChatColor.YELLOW + "10 seconds (resets on a successful smash; a miss starts the cooldown)",
                 ChatColor.GRAY + "Unbreakable",
                 ChatColor.DARK_GRAY + "━━━━━━━━━━━━━━━━"));
-        meta.setItemModel(new NamespacedKey("listsmp", "skybound"));
+        meta.setItemModel(new NamespacedKey("listsmp", "skyrend"));
         mace.setItemMeta(meta);
         return mace;
     }
@@ -456,7 +456,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler
-    public void onSkyboundDoubleJump(PlayerToggleFlightEvent e) {
+    public void onSkyrendDoubleJump(PlayerToggleFlightEvent e) {
         Player player = e.getPlayer();
         UUID id = player.getUniqueId();
 
@@ -464,21 +464,21 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (player.getGameMode() == GameMode.CREATIVE
                 || player.getGameMode() == GameMode.SPECTATOR) return;
 
-        // Any flight toggle outside the one permitted SKYBOUND air-jump is blocked.
-        if (!hasSkyboundAnywhere(player) || player.isOnGround()
-                || skyboundDoubleJumpUsed.contains(id) || !skyboundFlightGranted.contains(id)) {
+        // Any flight toggle outside the one permitted SKYREND air-jump is blocked.
+        if (!hasSkyrendAnywhere(player) || player.isOnGround()
+                || skyrendDoubleJumpUsed.contains(id) || !skyrendFlightGranted.contains(id)) {
             e.setCancelled(true);
             player.setFlying(false);
             player.setAllowFlight(false);
-            skyboundFlightGranted.remove(id);
+            skyrendFlightGranted.remove(id);
             return;
         }
 
         e.setCancelled(true);
         player.setFlying(false);
         player.setAllowFlight(false);
-        skyboundFlightGranted.remove(id);
-        skyboundDoubleJumpUsed.add(id);
+        skyrendFlightGranted.remove(id);
+        skyrendDoubleJumpUsed.add(id);
         // Bliss-style puff: a quick forward-and-upward air burst, rather than
         // a second vertical jump. Keep some of the player's existing momentum.
         Vector look = player.getEyeLocation().getDirection().setY(0);
@@ -489,8 +489,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         look.normalize();
 
         Vector velocity = player.getVelocity().multiply(0.25);
-        velocity.setX(velocity.getX() + look.getX() * skyboundDoubleJumpForward);
-        velocity.setZ(velocity.getZ() + look.getZ() * skyboundDoubleJumpForward);
+        velocity.setX(velocity.getX() + look.getX() * skyrendDoubleJumpForward);
+        velocity.setZ(velocity.getZ() + look.getZ() * skyrendDoubleJumpForward);
         velocity.setY(0.58);
         player.setVelocity(velocity);
         player.setFallDistance(0);
@@ -582,29 +582,29 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onSkyboundSmashHit(EntityDamageByEntityEvent e) {
+    public void onSkyrendSmashHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player attacker)
                 || !(e.getEntity() instanceof Player)
                 || !DamageType.MACE_SMASH.equals(e.getDamageSource().getDamageType())) return;
         ItemStack weapon = attacker.getInventory().getItemInMainHand();
         if (weapon.getType() != Material.MACE || !isCustomWeapon(weapon)
-                || !hasWeaponName(weapon, "SKYBOUND")) return;
+                || !hasWeaponName(weapon, "SKYREND")) return;
 
         // Only count smash hits made during an active Sky Dash attempt.
         UUID id = attacker.getUniqueId();
-        if (skyboundDashPending.remove(id)) {
-            cooldowns.remove(id + ":skybound-sky-dash");
-            int streak = skyboundDashHitStreak.merge(id, 1, Integer::sum);
-            attacker.sendActionBar(Component.text("SKYBOUND CHAIN: " + streak + "/10"));
+        if (skyrendDashPending.remove(id)) {
+            cooldowns.remove(id + ":skyrend-sky-dash");
+            int streak = skyrendDashHitStreak.merge(id, 1, Integer::sum);
+            attacker.sendActionBar(Component.text("SKYREND CHAIN: " + streak + "/10"));
 
             if (streak >= 10) {
-                skyboundDashHitStreak.put(id, 0);
-                skyboundChainBurst(attacker);
+                skyrendDashHitStreak.put(id, 0);
+                skyrendChainBurst(attacker);
             }
         }
     }
 
-    private void skyboundChainBurst(Player attacker) {
+    private void skyrendChainBurst(Player attacker) {
         World world = attacker.getWorld();
         Location center = attacker.getLocation().clone().add(0, 0.8, 0);
 
@@ -616,7 +616,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         world.spawnParticle(Particle.CRIT, center, 55, 1.8, 1.0, 1.8, 0.18);
         world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.8f, 0.75f);
         world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
-        attacker.sendActionBar(Component.text("✦ SKYBOUND OVERDRIVE ✦"));
+        attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ✦"));
 
         // Push nearby players within a 16-block spherical radius.
         // This burst is knockback-only: it does not deal extra damage.
@@ -636,7 +636,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onSkyboundFallDamage(EntityDamageEvent e) {
+    public void onSkyrendFallDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
         if (hasSkyfallBoots(player)) {
@@ -645,7 +645,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             player.setFallDistance(0.0f);
             return;
         }
-        if (!skyboundFallDamageEnabled || !hasSkyboundAnywhere(player)) return;
+        if (!skyrendFallDamageEnabled || !hasSkyrendAnywhere(player)) return;
 
         e.setCancelled(true);
         player.setFallDistance(0.0f);
@@ -834,11 +834,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         return found;
     }
 
-    private boolean hasSkyboundAnywhere(Player player) {
+    private boolean hasSkyrendAnywhere(Player player) {
         if (hasSkyfallBoots(player)) return true;
         for (ItemStack item : player.getInventory().getContents()) {
             if (item != null && item.getType() == Material.MACE && isCustomWeapon(item)
-                    && hasWeaponName(item, "SKYBOUND")
+                    && hasWeaponName(item, "SKYREND")
                     && item.getItemMeta().getPersistentDataContainer()
                             .has(dashMaceKey, PersistentDataType.BYTE)) return true;
         }
@@ -1298,32 +1298,32 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage(ChatColor.GRAY + "This mace has no dash enchantment.");
             return;
         }
-        if (!ready(p, "skybound-sky-dash", 10)) return;
+        if (!ready(p, "skyrend-sky-dash", 10)) return;
         // A sharp, short Puff-Gem-style burst along the exact 3D look direction.
         Vector direction = p.getEyeLocation().getDirection().normalize();
         Vector velocity = p.getVelocity().multiply(0.18).add(direction.multiply(2.35));
         p.setVelocity(velocity);
         p.setFallDistance(0);
         UUID dashId = p.getUniqueId();
-        skyboundDashPending.add(dashId);
+        skyrendDashPending.add(dashId);
         // If the player lands without a MACE_SMASH hit, leave the 10-second cooldown intact.
         new BukkitRunnable() {
             int ticks = 0;
             @Override public void run() {
                 if (!p.isOnline()) {
-                    skyboundDashPending.remove(dashId);
-                    skyboundDashHitStreak.remove(dashId);
+                    skyrendDashPending.remove(dashId);
+                    skyrendDashHitStreak.remove(dashId);
                     cancel();
                     return;
                 }
-                if (!skyboundDashPending.contains(dashId)) {
+                if (!skyrendDashPending.contains(dashId)) {
                     cancel();
                     return;
                 }
                 if (ticks++ >= 60 || (ticks > 2 && p.isOnGround())) {
                     // Landing without a smash ends the chain; the normal dash cooldown remains.
-                    skyboundDashPending.remove(dashId);
-                    skyboundDashHitStreak.remove(dashId);
+                    skyrendDashPending.remove(dashId);
+                    skyrendDashHitStreak.remove(dashId);
                     cancel();
                 }
             }
@@ -1710,7 +1710,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (args.length == 1 && args[0].equalsIgnoreCase("mace")) {
             ItemStack mace = createDashMace();
             p.getInventory().addItem(mace);
-            p.sendMessage(ChatColor.GREEN + "SKYBOUND given.");
+            p.sendMessage(ChatColor.GREEN + "SKYREND given.");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("armor")) {
