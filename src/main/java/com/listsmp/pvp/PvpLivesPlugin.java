@@ -415,6 +415,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 "LAST STAND", "Temporary invulnerability  •  3-minute cooldown"));
         menu.setItem(17, menuItem(Material.NETHERITE_SPEAR, "SKYPIERCER",
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
+        menu.setItem(22, menuItem(Material.NETHERITE_INGOT, "RIFTBORN",
+                "NETHERITE SHURIKEN DISC", "Custom model: listsmp:riftborn  •  Cosmetic item preview; combat mechanics are not included"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
                 "Phantom Veil: double-tap Shift to become truly invisible for 8 seconds (30s cooldown)"));
