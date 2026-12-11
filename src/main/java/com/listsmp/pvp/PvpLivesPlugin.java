@@ -71,6 +71,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private NamespacedKey dashMaceKey;
     private NamespacedKey customMenuItemKey;
     private NamespacedKey harpoonProjectileKey;
+    private NamespacedKey riftbornProjectileKey;
     private NamespacedKey skyfallArmorKey;
     private static final String LISTSMP_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP";
     private static final String WEAPON_MENU_TITLE = ChatColor.DARK_PURPLE + "ListSMP Weapons";
@@ -93,6 +94,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         dashMaceKey = new NamespacedKey(this, "dash_mace");
         customMenuItemKey = new NamespacedKey(this, "listsmp_custom_item");
         harpoonProjectileKey = new NamespacedKey(this, "skypiercer_harpoon_projectile");
+        riftbornProjectileKey = new NamespacedKey(this, "riftborn_shuriken_projectile");
         skyfallArmorKey = new NamespacedKey(this, "skyfall_armor_piece");
         livesFile = new File(getDataFolder(), "lives.yml");
         livesData = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(livesFile);
@@ -418,7 +420,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         menu.setItem(17, menuItem(Material.NETHERITE_SPEAR, "SKYPIERCER",
                 "HARPOON", "Sneak + right-click to throw and reel a hit player toward you  •  20s cooldown"));
         menu.setItem(22, menuItem(Material.NETHERITE_INGOT, "RIFTBORN",
-                "NETHERITE SHURIKEN DISC", "Custom model: listsmp:riftborn  •  Cosmetic item preview; combat mechanics are not included"));
+                "NETHERITE SHURIKEN DISC", "Right-click: launch a volley of 10 shuriken discs  •  4 hearts per hit  •  Discs return through a purple rift  •  15s cooldown"));
         // Creator armor pieces are directly claimable from /listsmp items.
         menu.setItem(18, createSkyfallPiece(Material.DIAMOND_HELMET, "helmet",
                 "Phantom Veil: double-tap Shift to become truly invisible for 8 seconds (30s cooldown)"));
@@ -542,6 +544,12 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 if (p.isSneaking()) {
                     e.setCancelled(true);
                     tidalCrash(p);
+                }
+            }
+            case NETHERITE_INGOT -> {
+                if (hasWeaponName(item, "RIFTBORN")) {
+                    e.setCancelled(true);
+                    throwRiftbornVolley(p, item);
                 }
             }
             case NETHERITE_SPEAR -> {
@@ -1392,6 +1400,96 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         p.getWorld().spawnParticle(Particle.CLOUD, puff.clone().add(trail), 9, .16, .14, .16, .025);
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, puff, 5, .12, .16, .12, .025);
         p.getWorld().spawnParticle(Particle.GUST, puff, 1, .04, .04, .04, 0);
+    }
+
+    private void throwRiftbornVolley(Player player, ItemStack disc) {
+        if (!ready(player, "riftborn-shuriken-volley", 15)) return;
+
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        Vector right = direction.clone().crossProduct(new Vector(0, 1, 0));
+        if (right.lengthSquared() < 0.001) right = new Vector(1, 0, 0);
+        right.normalize();
+        Vector up = right.clone().crossProduct(direction).normalize();
+
+        // Ten parallel copies leave from a tight fan around the player's hand.
+        ItemStack projectileItem = disc.clone();
+        projectileItem.setAmount(1);
+        for (int i = 0; i < 10; i++) {
+            double angle = (Math.PI * 2.0 * i) / 10.0;
+            Vector offset = right.clone().multiply(Math.cos(angle) * 0.38)
+                    .add(up.clone().multiply(Math.sin(angle) * 0.38));
+            Location launch = eye.clone().add(offset);
+            Snowball shuriken = player.getWorld().spawn(launch, Snowball.class);
+            shuriken.setShooter(player);
+            shuriken.setItem(projectileItem.clone());
+            shuriken.setVelocity(direction.clone().multiply(2.8));
+            shuriken.getPersistentDataContainer().set(
+                    riftbornProjectileKey, PersistentDataType.BYTE, (byte) 1);
+        }
+
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_THROW, 1.0f, 1.55f);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ENDER_PEARL_THROW, .65f, 1.8f);
+        player.getWorld().spawnParticle(Particle.PORTAL, eye, 24, .35, .3, .35, .35);
+        player.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, eye, 18, .3, .25, .3, .08);
+        player.sendActionBar(Component.text(ChatColor.LIGHT_PURPLE + "✦ RIFTBORN VOLLEY ✦"));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onRiftbornShurikenHit(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Snowball shuriken)
+                || !shuriken.getPersistentDataContainer().has(
+                        riftbornProjectileKey, PersistentDataType.BYTE)) return;
+
+        shuriken.getPersistentDataContainer().remove(riftbornProjectileKey);
+        Player shooter = shuriken.getShooter() instanceof Player p ? p : null;
+        Location impact = shuriken.getLocation().clone();
+
+        if (event.getHitEntity() instanceof Player target
+                && shooter != null && target != shooter && !target.isDead()) {
+            target.damage(8.0, shooter); // 4 hearts; normal damage pipeline preserves Totem use.
+            Vector push = target.getLocation().toVector().subtract(impact.toVector());
+            if (push.lengthSquared() > 0.001) {
+                target.setVelocity(target.getVelocity().add(push.normalize().multiply(.22).setY(.12)));
+            }
+            target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0),
+                    7, .2, .3, .2, .04);
+            target.getWorld().playSound(target.getLocation(), Sound.ITEM_TRIDENT_HIT, .7f, 1.65f);
+        }
+
+        if (shooter != null && shooter.isOnline()) animateRiftbornReturn(shooter, impact);
+        shuriken.remove();
+    }
+
+    private void animateRiftbornReturn(Player shooter, Location from) {
+        final Location start = from.clone();
+        final UUID shooterId = shooter.getUniqueId();
+        new BukkitRunnable() {
+            private int step = 0;
+
+            @Override public void run() {
+                Player owner = Bukkit.getPlayer(shooterId);
+                if (owner == null || !owner.isOnline() || !owner.getWorld().equals(start.getWorld())
+                        || step >= 12) {
+                    if (owner != null && owner.isOnline() && owner.getWorld().equals(start.getWorld())) {
+                        owner.getWorld().playSound(owner.getLocation(), Sound.BLOCK_PORTAL_TRAVEL,
+                                .35f, 1.8f);
+                    }
+                    cancel();
+                    return;
+                }
+                Location destination = owner.getEyeLocation();
+                double progress = (step + 1) / 12.0;
+                Location point = start.clone().add(destination.toVector()
+                        .subtract(start.toVector()).multiply(progress));
+                World world = point.getWorld();
+                world.spawnParticle(Particle.DUST, point, 5, .09, .09, .09, 0,
+                        new Particle.DustOptions(Color.fromRGB(145, 45, 255), 1.15f));
+                world.spawnParticle(Particle.PORTAL, point, 3, .08, .08, .08, .12);
+                if (step == 0) world.playSound(start, Sound.BLOCK_PORTAL_AMBIENT, .3f, 1.7f);
+                step++;
+            }
+        }.runTaskTimer(this, 0L, 1L);
     }
 
     private void throwHarpoon(Player p) {
