@@ -539,7 +539,14 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             case NETHERITE_AXE -> {
                 if (hasWeaponName(item, "DOOMCLEAVER")) activateDoomcleaver(p);
             }
-            case MACE -> skyDash(p, item);
+            case MACE -> {
+                if (hasWeaponName(item, "SKYREND") && p.isSneaking()) {
+                    e.setCancelled(true);
+                    skyrendRepulse(p);
+                } else {
+                    skyDash(p, item);
+                }
+            }
             case TRIDENT -> {
                 if (p.isSneaking()) {
                     e.setCancelled(true);
@@ -662,12 +669,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         attacker.sendTitle("§d§lSKYREND", "§f§lOVERDRIVE", 0, 35, 10);
         attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ACTIVATED ✦"));
 
-        // Affect every other player within 32 blocks. Apply the launch next tick so
-        // vanilla smash knockback cannot overwrite the custom velocity.
+        // Affect every other player within 32 blocks, not only the 10th-hit target.
+        // Launch first, then sharply pull them down after a short hang time.
         for (Player target : world.getPlayers()) {
             if (target == attacker || target.isDead()
-                    || (target != smashedTarget
-                    && target.getLocation().distanceSquared(center) > 1024.0)) continue;
+                    || target.getLocation().distanceSquared(center) > 1024.0) continue;
 
             UUID targetId = target.getUniqueId();
             skyrendChainLaunched.add(targetId);
@@ -678,16 +684,34 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         cancel();
                         return;
                     }
-                    Vector away = target.getLocation().toVector().subtract(center.toVector());
-                    away.setY(0);
-                    if (away.lengthSquared() < 0.0001) {
-                        away = attacker.getLocation().getDirection().clone().multiply(-1);
-                        away.setY(0);
+                    Vector launch = target.getLocation().toVector().subtract(center.toVector());
+                    launch.setY(0);
+                    if (launch.lengthSquared() < 0.0001) {
+                        launch = attacker.getLocation().getDirection().clone().multiply(-1);
+                        launch.setY(0);
                     }
-                    if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
-                    away.normalize().multiply(1.2).setY(4.8);
+                    if (launch.lengthSquared() < 0.0001) launch = new Vector(0, 0, 1);
+                    launch.normalize().multiply(1.2).setY(4.8);
                     target.setFallDistance(0.0f);
-                    target.setVelocity(away);
+                    target.setVelocity(launch);
+
+                    new BukkitRunnable() {
+                        @Override public void run() {
+                            if (!target.isOnline() || target.isDead()) {
+                                skyrendChainLaunched.remove(targetId);
+                                cancel();
+                                return;
+                            }
+                            Vector slam = target.getVelocity().clone().multiply(0.15);
+                            slam.setY(-3.2);
+                            target.setVelocity(slam);
+                            target.getWorld().spawnParticle(Particle.CLOUD,
+                                    target.getLocation().add(0, 1, 0), 18, .45, .35, .45, .08);
+                            target.getWorld().playSound(target.getLocation(),
+                                    Sound.ENTITY_BREEZE_WIND_BURST, 1.0f, .7f);
+                            cancel();
+                        }
+                    }.runTaskLater(PvpLivesPlugin.this, 35L);
                     cancel();
                 }
             }.runTaskLater(this, 1L);
@@ -1356,6 +1380,38 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                 }
             }
         }.runTaskTimer(this, 0L, 1L);
+    }
+
+    private void skyrendRepulse(Player player) {
+        if (!ready(player, "skyrend-repulse", 12)) return;
+
+        Location center = player.getLocation().clone().add(0, 0.8, 0);
+        World world = player.getWorld();
+        world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
+        world.playSound(center, Sound.ENTITY_BREEZE_SHOOT, 1.0f, 0.8f);
+        world.spawnParticle(Particle.GUST, center, 2, .25, .25, .25, .02);
+        world.spawnParticle(Particle.CLOUD, center, 75, 1.8, .8, 1.8, .16);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, center, 45, 1.8, .8, 1.8, .12);
+
+        // Shift + right-click releases a radial wind burst that pushes nearby
+        // players away from SKYREND's wielder without affecting the wielder.
+        for (Player target : world.getPlayers()) {
+            if (target == player || target.isDead()
+                    || target.getLocation().distanceSquared(center) > 144.0) continue;
+
+            Vector push = target.getLocation().toVector().subtract(center.toVector());
+            push.setY(0);
+            if (push.lengthSquared() < 0.0001) {
+                push = player.getLocation().getDirection().clone().multiply(-1);
+                push.setY(0);
+            }
+            if (push.lengthSquared() < 0.0001) push = new Vector(0, 0, 1);
+            push.normalize().multiply(3.2).setY(.65);
+            target.setVelocity(push);
+            target.getWorld().spawnParticle(Particle.CLOUD,
+                    target.getLocation().add(0, .8, 0), 12, .25, .3, .25, .06);
+        }
+        player.sendActionBar(Component.text("✦ SKYREND REPULSE ✦"));
     }
 
     private void skyDash(Player p, ItemStack item) {
