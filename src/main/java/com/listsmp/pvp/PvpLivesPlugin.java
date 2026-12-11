@@ -670,14 +670,30 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         attacker.sendTitle("§d§lSKYREND", "§f§lOVERDRIVE", 0, 35, 10);
         attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ACTIVATED ✦"));
 
-        // Affect every other player within 32 blocks, not only the 10th-hit target.
-        // Launch first, then sharply pull them down after a short hang time.
+        // Launch everyone in range immediately; do not defer the initial velocity.
         for (Player target : world.getPlayers()) {
             if (target == attacker || target.isDead()
                     || target.getLocation().distanceSquared(center) > 1024.0) continue;
 
             UUID targetId = target.getUniqueId();
             skyrendChainLaunched.add(targetId);
+
+            Vector away = target.getLocation().toVector().subtract(center.toVector());
+            away.setY(0);
+            if (away.lengthSquared() < 0.0001) {
+                away = attacker.getLocation().getDirection().clone();
+                away.setY(0);
+            }
+            if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
+            away.normalize().multiply(1.2).setY(5.2);
+
+            target.setFallDistance(0.0f);
+            target.setVelocity(away);
+            target.getWorld().spawnParticle(Particle.CLOUD,
+                    target.getLocation().add(0, 1, 0), 35, .7, .5, .7, .12);
+            target.getWorld().playSound(target.getLocation(),
+                    Sound.ENTITY_BREEZE_WIND_BURST, 1.2f, .65f);
+
             new BukkitRunnable() {
                 @Override public void run() {
                     if (!target.isOnline() || target.isDead()) {
@@ -685,37 +701,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         cancel();
                         return;
                     }
-                    Vector launch = target.getLocation().toVector().subtract(center.toVector());
-                    launch.setY(0);
-                    if (launch.lengthSquared() < 0.0001) {
-                        launch = attacker.getLocation().getDirection().clone().multiply(-1);
-                        launch.setY(0);
-                    }
-                    if (launch.lengthSquared() < 0.0001) launch = new Vector(0, 0, 1);
-                    launch.normalize().multiply(1.2).setY(4.8);
-                    target.setFallDistance(0.0f);
-                    target.setVelocity(launch);
-
-                    new BukkitRunnable() {
-                        @Override public void run() {
-                            if (!target.isOnline() || target.isDead()) {
-                                skyrendChainLaunched.remove(targetId);
-                                cancel();
-                                return;
-                            }
-                            Vector slam = target.getVelocity().clone().multiply(0.15);
-                            slam.setY(-3.2);
-                            target.setVelocity(slam);
-                            target.getWorld().spawnParticle(Particle.CLOUD,
-                                    target.getLocation().add(0, 1, 0), 18, .45, .35, .45, .08);
-                            target.getWorld().playSound(target.getLocation(),
-                                    Sound.ENTITY_BREEZE_WIND_BURST, 1.0f, .7f);
-                            cancel();
-                        }
-                    }.runTaskLater(PvpLivesPlugin.this, 35L);
+                    Vector slam = target.getVelocity().clone().multiply(0.1);
+                    slam.setY(-3.8);
+                    target.setVelocity(slam);
+                    target.getWorld().spawnParticle(Particle.CLOUD,
+                            target.getLocation().add(0, 1, 0), 24, .55, .4, .55, .1);
+                    target.getWorld().playSound(target.getLocation(),
+                            Sound.ENTITY_BREEZE_WIND_BURST, 1.2f, .55f);
                     cancel();
                 }
-            }.runTaskLater(this, 1L);
+            }.runTaskLater(this, 32L);
         }
     }
 
