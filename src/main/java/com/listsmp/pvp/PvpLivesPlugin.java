@@ -592,17 +592,20 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         if (weapon.getType() != Material.MACE || !isCustomWeapon(weapon)
                 || !hasWeaponName(weapon, "SKYREND")) return;
 
-        // Only count smash hits made during an active Sky Dash attempt.
+        // Every successful SKYREND mace smash hit counts toward the chain,
+        // whether it came from Sky Dash or a normal mace smash.
         UUID id = attacker.getUniqueId();
+        // Preserve Sky Dash's existing cooldown reset when its dash smash connects.
         if (skyrendDashPending.remove(id)) {
             cooldowns.remove(id + ":skyrend-sky-dash");
-            int streak = skyrendDashHitStreak.merge(id, 1, Integer::sum);
-            attacker.sendActionBar(Component.text("SKYREND CHAIN: " + streak + "/10"));
+        }
 
-            if (streak >= 10) {
-                skyrendDashHitStreak.put(id, 0);
-                skyrendChainBurst(attacker);
-            }
+        int streak = skyrendDashHitStreak.merge(id, 1, Integer::sum);
+        attacker.sendActionBar(Component.text("SKYREND CHAIN: " + streak + "/10"));
+
+        if (streak >= 10) {
+            skyrendDashHitStreak.put(id, 0);
+            skyrendChainBurst(attacker);
         }
     }
 
