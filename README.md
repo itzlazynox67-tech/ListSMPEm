@@ -14,10 +14,28 @@ A Paper plugin for a two-life PvP SMP.
   - Bow: **Right-click** to charge Explosive Shot, then fire an arrow. The next arrow impact damages nearby entities without breaking blocks, with a fiery impact burst. 25-second cooldown; charge expires after 8 seconds.
   - Crossbow: **Right-click** activates Rapid Reload, temporarily applying Quick Charge III with an enchantment shimmer and crossbow sound. 20-second cooldown.
   - Shield: **Shift + right-click** activates Last Stand, briefly granting invulnerability with a totem-like burst and bright particles. 50-second cooldown. Works in either hand.
+- Creator armor is assigned separate Minecraft 1.21.11 equipment asset IDs:
+  - Helmet: `listsmp:creators_helmet`
+  - Chestplate: `listsmp:creators_chestplate`
+  - Leggings: `listsmp:creators_leggings`
+  - Boots: `listsmp:creators_boots`
 - Player command `/list lives toggle` switches the below-nametag heart display **globally** ON or OFF for every player. The setting is saved in the plugin config and persists across restarts.
 - Public command `/listSMP items` opens a weapon menu. Clicking a weapon gives it to the player; each menu item describes its ability and activation.
 - Admin command `/pvpitems mace` gives an unbreakable mace with Density V and Wind Burst II.
 - Admin command `/pvpitems reset <player>` restores an online player's two lives.
+
+## Creator armor resource-pack files
+
+The plugin assigns the equipment asset IDs above. Add one equipment definition for each ID in the resource pack at:
+
+```text
+assets/listsmp/equipment/creators_helmet.json
+assets/listsmp/equipment/creators_chestplate.json
+assets/listsmp/equipment/creators_leggings.json
+assets/listsmp/equipment/creators_boots.json
+```
+
+The texture images are referenced by those equipment definitions and belong under the corresponding entity equipment texture folders in `assets/listsmp/textures/`. The helmet, chestplate, and boots use the humanoid layer; leggings use the humanoid_leggings layer.
 
 ## Build
 Run `gradle build` with Java 21. The jar is generated in `build/libs`.
