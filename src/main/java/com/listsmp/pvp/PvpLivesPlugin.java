@@ -45,6 +45,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Set<UUID> skyrendDashPending = ConcurrentHashMap.newKeySet();
     private final Set<UUID> skyrendChainLaunched = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer> skyrendDashHitStreak = new ConcurrentHashMap<>();
+    private final Set<UUID> skyrendChainAirborneWatch = ConcurrentHashMap.newKeySet();
     private final Set<UUID> skyrendDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> skyrendFlightGranted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> creatorsHelmetCooldown = new ConcurrentHashMap<>();
@@ -599,6 +600,33 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // Preserve Sky Dash's existing cooldown reset when its dash smash connects.
         if (skyrendDashPending.remove(id)) {
             cooldowns.remove(id + ":skyrend-sky-dash");
+        }
+
+        // Start one landing watcher for this combo. Touching the ground resets the chain.
+        if (skyrendChainAirborneWatch.add(id)) {
+            new BukkitRunnable() {
+                int ticks = 0;
+                @Override public void run() {
+                    if (!attacker.isOnline() || attacker.isDead()) {
+                        skyrendDashHitStreak.remove(id);
+                        skyrendChainAirborneWatch.remove(id);
+                        cancel();
+                        return;
+                    }
+                    if (attacker.isOnGround()) {
+                        skyrendDashHitStreak.remove(id);
+                        skyrendChainAirborneWatch.remove(id);
+                        attacker.sendActionBar(Component.text("SKYREND CHAIN RESET"));
+                        cancel();
+                        return;
+                    }
+                    if (++ticks >= 200) {
+                        skyrendDashHitStreak.remove(id);
+                        skyrendChainAirborneWatch.remove(id);
+                        cancel();
+                    }
+                }
+            }.runTaskTimer(this, 1L, 1L);
         }
 
         int streak = skyrendDashHitStreak.merge(id, 1, Integer::sum);
