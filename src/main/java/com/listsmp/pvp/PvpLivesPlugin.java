@@ -602,12 +602,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
             cooldowns.remove(id + ":skyrend-sky-dash");
         }
 
-        // Only count a landing after we have positively observed the attacker airborne.
-        // Bukkit can report isOnGround() during the smash-hit tick, so checking it
-        // immediately can falsely reset a chain that has not landed.
+        // Reset only after the attacker has remained grounded for 5 continuous seconds.
+        // 100 server ticks = 5 seconds at 20 TPS. Leaving the ground restarts the timer.
         if (skyrendChainAirborneWatch.add(id)) {
             new BukkitRunnable() {
-                private boolean wasAirborne = !attacker.isOnGround();
+                private int groundedTicks = 0;
 
                 @Override public void run() {
                     if (!attacker.isOnline() || attacker.isDead()) {
@@ -617,16 +616,16 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         return;
                     }
 
-                    if (!attacker.isOnGround()) {
-                        wasAirborne = true;
-                        return;
-                    }
-
-                    if (wasAirborne) {
-                        skyrendDashHitStreak.remove(id);
-                        skyrendChainAirborneWatch.remove(id);
-                        attacker.sendActionBar(Component.text("SKYREND CHAIN RESET"));
-                        cancel();
+                    if (attacker.isOnGround()) {
+                        groundedTicks++;
+                        if (groundedTicks >= 100) {
+                            skyrendDashHitStreak.remove(id);
+                            skyrendChainAirborneWatch.remove(id);
+                            attacker.sendActionBar(Component.text("SKYREND CHAIN RESET"));
+                            cancel();
+                        }
+                    } else {
+                        groundedTicks = 0;
                     }
                 }
             }.runTaskTimer(this, 1L, 1L);
