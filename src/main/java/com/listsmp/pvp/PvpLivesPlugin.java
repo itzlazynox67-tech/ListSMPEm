@@ -955,6 +955,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // Bind each Creator armor piece to its own 1.21.11 equipment asset.
         // Resource-pack files belong at assets/listsmp/equipment/<piece>.json.
         EquippableComponent equippable = meta.getEquippable();
+        equippable.setSlot(switch (piece.toLowerCase(Locale.ROOT)) {
+            case "helmet" -> EquipmentSlot.HEAD;
+            case "chestplate" -> EquipmentSlot.CHEST;
+            case "leggings" -> EquipmentSlot.LEGS;
+            case "boots" -> EquipmentSlot.FEET;
+            default -> throw new IllegalArgumentException("Unknown Creator armor piece: " + piece);
+        });
         equippable.setModel(new NamespacedKey("listsmp", "creators_" + piece.toLowerCase(Locale.ROOT)));
         meta.setEquippable(equippable);
 
