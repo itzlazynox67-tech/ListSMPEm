@@ -614,43 +614,57 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         World world = attacker.getWorld();
         Location center = attacker.getLocation().clone().add(0, 0.8, 0);
 
-        // Large visual-only burst; the effect does not damage blocks.
-        world.spawnParticle(Particle.EXPLOSION, center, 1, 0, 0, 0, 0);
+        world.spawnParticle(Particle.EXPLOSION, center, 3, 0.4, 0.4, 0.4, 0.1);
         world.spawnParticle(Particle.FLASH, center, 1, 0, 0, 0, 0);
-        world.spawnParticle(Particle.CLOUD, center, 90, 2.2, 1.1, 2.2, 0.22);
-        world.spawnParticle(Particle.ELECTRIC_SPARK, center, 75, 2.0, 1.0, 2.0, 0.24);
-        world.spawnParticle(Particle.CRIT, center, 55, 1.8, 1.0, 1.8, 0.18);
-        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.8f, 0.75f);
-        world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
-        attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ✦"));
+        world.spawnParticle(Particle.CLOUD, center, 140, 3.0, 1.5, 3.0, 0.3);
+        world.spawnParticle(Particle.ELECTRIC_SPARK, center, 100, 3.0, 1.5, 3.0, 0.3);
+        world.spawnParticle(Particle.CRIT, center, 80, 2.5, 1.5, 2.5, 0.2);
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.65f);
+        world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 2.0f, 0.5f);
+        attacker.sendTitle("§d§lSKYREND", "§f§lOVERDRIVE", 0, 35, 10);
+        attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ACTIVATED ✦"));
 
-        // Launch every nearby opponent high into the air so the landing causes major fall damage.
-        // The attacker is excluded so they do not get caught in their own chain burst.
-        for (Entity entity : world.getNearbyEntities(center, 24, 24, 24)) {
-            if (!(entity instanceof Player target) || target == attacker || target.isDead()) continue;
-            if (target.getLocation().distanceSquared(center) > 576.0) continue;
+        // Affect every other player within 32 blocks. Apply the launch next tick so
+        // vanilla smash knockback cannot overwrite the custom velocity.
+        for (Player target : world.getPlayers()) {
+            if (target == attacker || target.isDead()
+                    || target.getLocation().distanceSquared(center) > 1024.0) continue;
 
-            Vector away = target.getLocation().toVector().subtract(center.toVector());
-            away.setY(0);
-            if (away.lengthSquared() < 0.0001) {
-                away = attacker.getLocation().getDirection().clone().multiply(-1);
-                away.setY(0);
-            }
-            if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
-            away.normalize().multiply(1.15).setY(4.5);
-
-            target.setFallDistance(0.0f);
-            skyrendChainLaunched.add(target.getUniqueId());
-            target.setVelocity(away);
+            UUID targetId = target.getUniqueId();
+            skyrendChainLaunched.add(targetId);
+            new BukkitRunnable() {
+                @Override public void run() {
+                    if (!target.isOnline() || target.isDead()) {
+                        skyrendChainLaunched.remove(targetId);
+                        cancel();
+                        return;
+                    }
+                    Vector away = target.getLocation().toVector().subtract(center.toVector());
+                    away.setY(0);
+                    if (away.lengthSquared() < 0.0001) {
+                        away = attacker.getLocation().getDirection().clone().multiply(-1);
+                        away.setY(0);
+                    }
+                    if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
+                    away.normalize().multiply(1.2).setY(4.8);
+                    target.setFallDistance(0.0f);
+                    target.setVelocity(away);
+                    cancel();
+                }
+            }.runTaskLater(this, 1L);
         }
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onSkyrendFallDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
-        // A SKYREND chain launch must bypass both SKYREND and Skyfall fall protection.
-        if (skyrendChainLaunched.remove(player.getUniqueId())) return;
+        // Chain-launched players take guaranteed heavy fall damage, bypassing both protections.
+        if (skyrendChainLaunched.remove(player.getUniqueId())) {
+            e.setCancelled(false);
+            e.setDamage(Math.max(e.getDamage(), 40.0));
+            return;
+        }
         if (hasSkyfallBoots(player)) {
             // Prevent fall damage; the smash is handled on landing, even for tiny drops.
             e.setCancelled(true);
