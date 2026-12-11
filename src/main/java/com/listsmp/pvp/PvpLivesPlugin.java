@@ -605,7 +605,6 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // Start one landing watcher for this combo. Touching the ground resets the chain.
         if (skyrendChainAirborneWatch.add(id)) {
             new BukkitRunnable() {
-                int ticks = 0;
                 @Override public void run() {
                     if (!attacker.isOnline() || attacker.isDead()) {
                         skyrendDashHitStreak.remove(id);
@@ -613,16 +612,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
                         cancel();
                         return;
                     }
+                    // Do not time out an airborne chain: it only resets on an actual landing.
                     if (attacker.isOnGround()) {
                         skyrendDashHitStreak.remove(id);
                         skyrendChainAirborneWatch.remove(id);
                         attacker.sendActionBar(Component.text("SKYREND CHAIN RESET"));
-                        cancel();
-                        return;
-                    }
-                    if (++ticks >= 200) {
-                        skyrendDashHitStreak.remove(id);
-                        skyrendChainAirborneWatch.remove(id);
                         cancel();
                     }
                 }
