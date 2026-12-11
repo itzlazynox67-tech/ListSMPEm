@@ -644,11 +644,11 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
 
         if (streak >= 10) {
             skyrendDashHitStreak.put(id, 0);
-            skyrendChainBurst(attacker);
+            skyrendChainBurst(attacker, (Player) e.getEntity());
         }
     }
 
-    private void skyrendChainBurst(Player attacker) {
+    private void skyrendChainBurst(Player attacker, Player smashedTarget) {
         World world = attacker.getWorld();
         Location center = attacker.getLocation().clone().add(0, 0.8, 0);
 
@@ -666,7 +666,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         // vanilla smash knockback cannot overwrite the custom velocity.
         for (Player target : world.getPlayers()) {
             if (target == attacker || target.isDead()
-                    || target.getLocation().distanceSquared(center) > 1024.0) continue;
+                    || (target != smashedTarget
+                    && target.getLocation().distanceSquared(center) > 1024.0)) continue;
 
             UUID targetId = target.getUniqueId();
             skyrendChainLaunched.add(targetId);
