@@ -43,6 +43,7 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     private final Map<UUID, Integer> voidbreakerSlashCharges = new ConcurrentHashMap<>();
     private final Set<UUID> voidbreakerSlashDamage = ConcurrentHashMap.newKeySet();
     private final Set<UUID> skyrendDashPending = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> skyrendChainLaunched = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer> skyrendDashHitStreak = new ConcurrentHashMap<>();
     private final Set<UUID> skyrendDoubleJumpUsed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> skyrendFlightGranted = ConcurrentHashMap.newKeySet();
@@ -623,19 +624,23 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.5f, 0.65f);
         attacker.sendActionBar(Component.text("✦ SKYREND OVERDRIVE ✦"));
 
-        // Push nearby players within a 16-block spherical radius.
-        // This burst is knockback-only: it does not deal extra damage.
-        for (Entity entity : world.getNearbyEntities(center, 16, 16, 16)) {
+        // Launch every nearby opponent high into the air so the landing causes major fall damage.
+        // The attacker is excluded so they do not get caught in their own chain burst.
+        for (Entity entity : world.getNearbyEntities(center, 24, 24, 24)) {
             if (!(entity instanceof Player target) || target == attacker || target.isDead()) continue;
-            if (target.getLocation().distanceSquared(center) > 256.0) continue;
+            if (target.getLocation().distanceSquared(center) > 576.0) continue;
 
             Vector away = target.getLocation().toVector().subtract(center.toVector());
+            away.setY(0);
             if (away.lengthSquared() < 0.0001) {
                 away = attacker.getLocation().getDirection().clone().multiply(-1);
+                away.setY(0);
             }
-            away.setY(0);
             if (away.lengthSquared() < 0.0001) away = new Vector(0, 0, 1);
-            away.normalize().multiply(2.3).setY(2.6);
+            away.normalize().multiply(1.15).setY(4.5);
+
+            target.setFallDistance(0.0f);
+            skyrendChainLaunched.add(target.getUniqueId());
             target.setVelocity(away);
         }
     }
@@ -644,6 +649,8 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
     public void onSkyrendFallDamage(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player player)) return;
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+        // A SKYREND chain launch must bypass both SKYREND and Skyfall fall protection.
+        if (skyrendChainLaunched.remove(player.getUniqueId())) return;
         if (hasSkyfallBoots(player)) {
             // Prevent fall damage; the smash is handled on landing, even for tiny drops.
             e.setCancelled(true);
