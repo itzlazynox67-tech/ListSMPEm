@@ -14,6 +14,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.ArmorMeta;
+import org.bukkit.inventory.meta.components.EquippableComponent;
 import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
 import org.bukkit.inventory.meta.trim.TrimPattern;
@@ -950,6 +951,13 @@ public final class PvpLivesPlugin extends JavaPlugin implements Listener, Comman
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(ChatColor.AQUA + "✦ " + ChatColor.WHITE + "CREATORS " + piece + ChatColor.AQUA + " ✦");
         meta.setUnbreakable(true);
+
+        // Bind each Creator armor piece to its own 1.21.11 equipment asset.
+        // Resource-pack files belong at assets/listsmp/equipment/<piece>.json.
+        EquippableComponent equippable = meta.getEquippable();
+        equippable.setModel(new NamespacedKey("listsmp", "creators_" + piece.toLowerCase(Locale.ROOT)));
+        meta.setEquippable(equippable);
+
         if (meta instanceof ArmorMeta armorMeta) {
             TrimPattern pattern = switch (piece) {
                 case "helmet" -> TrimPattern.SILENCE;
